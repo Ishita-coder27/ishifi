@@ -84,7 +84,7 @@ def health():
     from sqlalchemy import text
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
-    return {"ok": True, "service": "ishifi-api"}
+    return {"ok": True, "service": "ishifi-api", "demoStorage": config.DEMO_STORAGE, "release": os.getenv("RENDER_GIT_COMMIT","local")[:8]}
 
 
 @app.exception_handler(Exception)

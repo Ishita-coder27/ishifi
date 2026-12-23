@@ -24,13 +24,17 @@ IS_DEV = os.getenv("ENV", "development") != "production"
 COOKIE_SAMESITE = "lax" if IS_DEV else "none"
 REDIS_URL = os.getenv("REDIS_URL")
 
-# Only explicitly enabled demo installations should create a shared user.
-SEED_DEMO_ON_BOOT = os.getenv("SEED_DEMO_ON_BOOT", "0") == "1"
+# Preserve the original public portfolio demo on its existing Render host.
+PORTFOLIO = os.getenv("RENDER_EXTERNAL_HOSTNAME") == "ishifi-api.onrender.com"
+DEMO_STORAGE = DATABASE_URL.startswith("sqlite") and not IS_DEV and (
+    os.getenv("ALLOW_DEMO_SQLITE", "1" if PORTFOLIO else "0") == "1"
+)
+SEED_DEMO_ON_BOOT = os.getenv("SEED_DEMO_ON_BOOT", "1" if PORTFOLIO else "0") == "1"
 
 if not IS_DEV:
     if not all(os.getenv(k) for k in ("JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET")):
         raise RuntimeError("Production requires persistent session secrets")
-    if DATABASE_URL.startswith("sqlite") and os.getenv("ALLOW_DEMO_SQLITE") != "1":
+    if DATABASE_URL.startswith("sqlite") and not DEMO_STORAGE:
         raise RuntimeError("Set a durable DATABASE_URL or explicitly enable demo-only SQLite")
 
 ACCESS_TTL_MIN = 15

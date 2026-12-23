@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useToast } from "../components/ui";
 import Icon from "../components/Icon";
 import { api } from "../lib/api";
+import { useFetch } from "../lib/hooks";
 import { useAuth } from "../lib/auth";
 
 const NAV = [
@@ -41,6 +42,7 @@ function SideLink({ item, collapsed }) {
 }
 
 export default function AppShell() {
+  const { data: health } = useFetch("/api/health");
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("ishifi-side") === "1");
   const { user, logout } = useAuth();
   const nav = useNavigate();
@@ -132,6 +134,7 @@ export default function AppShell() {
         </header>
 
         <main className="page">
+          {health?.demoStorage && <div role="status" style={{background:"var(--warn-soft)",padding:12,borderRadius:14,marginBottom:16,fontSize:13}}>Portfolio demo · Records can reset on restart. Use sample data only.</div>}
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
