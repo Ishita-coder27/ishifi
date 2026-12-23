@@ -12,6 +12,7 @@ export default function Login() {
   const toast = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState(null);
   const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -26,7 +27,8 @@ export default function Login() {
     if (Object.keys(errs).length) return setShake((s) => s + 1);
     setBusy(true);
     try {
-      await login(email, password, remember);
+      const result = await login(email, password, remember, code || undefined);
+      if (result.requires2fa) { setCode(""); return; }
       toast.success("Welcome back!", " Good to see you again.");
       nav(loc.state?.from || "/app", { replace: true });
     } catch (err) {
@@ -63,6 +65,9 @@ export default function Login() {
           </label>
           <Link to="/forgot" style={{ color: "var(--primary-2)", fontWeight: 600, textDecoration: "none" }}>Forgot password?</Link>
         </div>
+        {code !== null && <Field label="Authenticator or recovery code">
+          <input className="input" autoComplete="one-time-code" required autoFocus value={code} maxLength={16} onChange={e=>setCode(e.target.value.trim())} />
+        </Field>}
         <Button type="submit" magnetic disabled={busy} style={{ marginTop: 6 }}>
           {busy ? "Signing in…" : "Sign in"}
         </Button>

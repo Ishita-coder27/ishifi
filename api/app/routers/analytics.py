@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -24,7 +24,7 @@ def shift_month(ym: str, back: int) -> str:
 @router.get("/summary")
 def summary(month: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
     ym, start, end = month_bounds(month or None)
-    base = (Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < end)
+    base = (Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < min(end,datetime.now().replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)))
     income = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(*base, Transaction.type == "income")) or 0
     expense = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(*base, Transaction.type == "expense")) or 0
     by_cat = db.execute(
@@ -49,7 +49,7 @@ def trends(months: int = Query(6, ge=1, le=24), user: User = Depends(current_use
     out = []
     for back in range(months - 1, -1, -1):
         ym, start, end = month_bounds(shift_month(now_ym, back))
-        base = (Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < end)
+        base = (Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < min(end,datetime.now().replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)))
         income = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(*base, Transaction.type == "income")) or 0
         expense = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(*base, Transaction.type == "expense")) or 0
         out.append({"month": ym, "income": round(income, 2), "expense": round(expense, 2), "net": round(income - expense, 2)})
@@ -60,9 +60,9 @@ def trends(months: int = Query(6, ge=1, le=24), user: User = Depends(current_use
 def daily(month: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
     ym, start, end = month_bounds(month or None)
     rows = db.execute(
-        select(func.strftime("%Y-%m-%d", Transaction.date), Transaction.type, func.sum(Transaction.amount))
-        .where(Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < end)
-        .group_by(func.strftime("%Y-%m-%d", Transaction.date), Transaction.type)
+        select(func.substr(Transaction.date.cast(String), 1, 10), Transaction.type, func.sum(Transaction.amount))
+        .where(Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < min(end,datetime.now().replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)))
+        .group_by(func.substr(Transaction.date.cast(String), 1, 10), Transaction.type)
     ).all()
     days: dict[str, dict] = {}
     for d, typ, total in rows:
@@ -76,10 +76,10 @@ def heatmap(weeks: int = Query(20, ge=4, le=53), user: User = Depends(current_us
     end = datetime.now()
     start = end - timedelta(weeks=weeks)
     rows = db.execute(
-        select(func.strftime("%Y-%m-%d", Transaction.date), func.sum(Transaction.amount))
+        select(func.substr(Transaction.date.cast(String), 1, 10), func.sum(Transaction.amount))
         .where(Transaction.user_id == user.id, Transaction.type == "expense",
                Transaction.date >= start, Transaction.date <= end)
-        .group_by(func.strftime("%Y-%m-%d", Transaction.date))
+        .group_by(func.substr(Transaction.date.cast(String), 1, 10))
     ).all()
     return {"from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"),
             "days": [{"date": d, "total": round(t, 2)} for d, t in rows]}
@@ -87,47 +87,11 @@ def heatmap(weeks: int = Query(20, ge=4, le=53), user: User = Depends(current_us
 
 @router.get("/score")
 def score(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Financial health score 0-100: savings rate + budget adherence + consistency."""
-    ym, start, end = month_bounds(None)
-    base = (Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < end)
-    income = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(*base, Transaction.type == "income")) or 0
-    expense = db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(*base, Transaction.type == "expense")) or 0
-
-    # savings rate → 40 pts (30% rate = full marks)
-    rate = (income - expense) / income if income > 0 else 0
-    savings_pts = max(0.0, min(rate / 0.3, 1.0)) * 40
-
-    # budget adherence → 40 pts (share of caps respected)
-    budgets = db.scalars(select(Budget).where(Budget.user_id == user.id)).all()
-    if budgets:
-        spent_rows = dict(db.execute(
-            select(Transaction.category, func.sum(Transaction.amount))
-            .where(*base, Transaction.type == "expense").group_by(Transaction.category)
-        ).all())
-        total_spent = sum(spent_rows.values())
-        ok = sum(
-            1 for b in budgets
-            if (total_spent if b.category == "overall" else spent_rows.get(b.category, 0)) <= b.amount
-        )
-        adherence_pts = ok / len(budgets) * 40
-    else:
-        adherence_pts = 20.0  # neutral when no budgets set
-
-    # tracking consistency → 20 pts (days with activity in last 30)
-    since = datetime.now() - timedelta(days=30)
-    active_days = db.scalar(
-        select(func.count(func.distinct(func.strftime("%Y-%m-%d", Transaction.date))))
-        .where(Transaction.user_id == user.id, Transaction.date >= since)
-    ) or 0
-    consistency_pts = min(active_days / 15, 1.0) * 20
-
-    total = round(savings_pts + adherence_pts + consistency_pts)
-    return {
-        "score": total,
-        "grade": "A+" if total >= 90 else "A" if total >= 80 else "B" if total >= 65 else "C" if total >= 50 else "D",
-        "parts": {
-            "savings": round(savings_pts),
-            "budgets": round(adherence_pts),
-            "consistency": round(consistency_pts),
-        },
-    }
+    from ..tier3 import AdvancedAnalytics
+    analyzer = AdvancedAnalytics(user.id)
+    try:
+        value = analyzer.calculate_financial_health()
+        return {"score": value["overall_score"], "grade": value["grade"],
+                "parts": {k: v["score"] for k,v in value["weights"].items()}}
+    finally:
+        analyzer.close()

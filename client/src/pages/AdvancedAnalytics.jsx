@@ -59,10 +59,10 @@ export default function AdvancedAnalytics() {
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: 48, fontWeight: 700, color: getHealthColor(health.overall_score) }}>
-              {health.overall_score}
+              {health.overall_score ?? "—"}
             </div>
             <div style={{ fontSize: 14, fontWeight: 600, color: getHealthColor(health.overall_score) }}>
-              Grade {health.grade}
+              {health.grade ? "Grade " + health.grade : "Record income first"}
             </div>
           </div>
         </div>
@@ -92,7 +92,7 @@ export default function AdvancedAnalytics() {
             <div style={{ fontSize: 13, color: "var(--muted)" }}>Need more history to forecast</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {forecast.slice(0, 3).map((month, i) => (
+              {forecast.map((month, i) => (
                 <div key={i} style={{ padding: 10, background: "var(--surface-2)", borderRadius: 10 }}>
                   <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>{month.month}</div>
                   <div style={{ fontSize: 14, fontWeight: 700, color: "var(--good)" }}>
@@ -197,10 +197,10 @@ export default function AdvancedAnalytics() {
               <div key={gid} style={{ padding: 12, background: "var(--surface-2)", borderRadius: 12 }}>
                 <b style={{ fontSize: 13, marginBottom: 6, display: "block" }}>{pred.goal_name}</b>
                 <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>
-                  {pred.months_to_achievement} months
+                  {pred.months_to_achievement == null ? "No surplus" : pred.months_to_achievement + " months"}
                 </div>
                 <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>
-                  By {new Date(pred.predicted_date).toLocaleDateString()}
+                  {pred.predicted_date ? "By " + new Date(pred.predicted_date).toLocaleDateString() : "No ETA"} · {money(pred.avg_monthly_savings)}/mo allocated
                 </div>
                 <div style={{
                   fontSize: 11,

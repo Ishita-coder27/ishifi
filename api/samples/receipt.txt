@@ -1,0 +1,5 @@
+Book Shop
+2026-06-03
+Subtotal 1200
+Tax 216
+Total 1416

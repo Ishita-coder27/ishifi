@@ -2,8 +2,8 @@
 
 export default function Icon({ name, size = 24, className = "" }) {
   const iconMap = {
+    shield: `<path d="M12 2L3 6v6c0 5 4 8 9 10 5-2 9-5 9-10V6zM8 12l3 3 5-6" />`,
     dashboard: `<rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" />`,
-    home: `<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" />`,
     transactions: `<path d="M6 9h12M6 15h12M6 21h12M3 3h18a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />`,
     budgets: `<path d="M12 2v7m0 4v9M2 12h20" /><circle cx="12" cy="12" r="10" />`,
     analytics: `<polyline points="23 6 13 16 8 11 1 18" /><polyline points="17 6 23 6 23 12" />`,

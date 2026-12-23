@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -30,7 +30,7 @@ def list_budgets(month: str = "", user: User = Depends(current_user), db: Sessio
             Transaction.user_id == user.id,
             Transaction.type == "expense",
             Transaction.date >= start,
-            Transaction.date < end,
+            Transaction.date < min(end,datetime.now().replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)),
         )
         .group_by(Transaction.category)
     ).all()

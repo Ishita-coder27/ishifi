@@ -86,10 +86,10 @@ export default function Analytics() {
         )}
         <motion.div className="card card-pad hoverable" variants={stagger.item}
           style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <RingGauge value={score} size={86} color={scoreColor} label={score} />
+          <RingGauge value={score} size={86} color={scoreColor} label={scoreData?.score ?? "—"} />
           <div>
             <b style={{ fontSize: 14 }}>Financial score</b>
-            <div style={{ fontSize: 12.5, color: "var(--muted)" }}>grade {scoreData?.grade ?? "—"}</div>
+            <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{scoreData?.grade ? "Grade " + scoreData.grade : "Record income to see a grade"}</div>
           </div>
         </motion.div>
       </div>

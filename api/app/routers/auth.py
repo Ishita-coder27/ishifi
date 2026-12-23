@@ -9,7 +9,8 @@ from .. import config
 from ..database import get_db
 from ..defaults import DEFAULT_CATEGORIES
 from ..mailer import send_mail
-from ..models import Category, User
+from ..models import Category, User, TwoFactorAuth
+from .auth2fa import check_factor
 from ..schemas import ForgotIn, LoginIn, ResetIn, SignupIn, VerifyIn, user_out
 from ..security import (
     clear_refresh_cookie, current_user, hash_password, rate_limit, read_refresh,
@@ -51,6 +52,11 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Wrong email or password")
+    factor = db.scalar(select(TwoFactorAuth).where(TwoFactorAuth.user_id == user.id))
+    if factor and factor.enabled:
+        if not body.code:
+            return {"requires2fa": True}
+        check_factor(db, factor, body.code)
     return session_payload(response, user, body.remember)
 
 

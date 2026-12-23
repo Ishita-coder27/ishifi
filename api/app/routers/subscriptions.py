@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..finance import annual_cost, major
 from ..database import get_db
 from ..models import Subscription, User
 from ..schemas import SubIn, SubPatch, sub_out
@@ -15,7 +16,7 @@ def list_subs(user: User = Depends(current_user), db: Session = Depends(get_db))
     subs = db.scalars(
         select(Subscription).where(Subscription.user_id == user.id).order_by(Subscription.next_renewal)
     ).all()
-    monthly_total = sum(s.amount if s.cycle == "monthly" else s.amount / 12 for s in subs if s.active)
+    monthly_total = major(sum(annual_cost(s) for s in subs if s.active)) / 12
     return {"subscriptions": [sub_out(s) for s in subs], "monthlyTotal": round(monthly_total, 2)}
 
 

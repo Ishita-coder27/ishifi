@@ -5,6 +5,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..risk_models import BankLine, ImportKey
+from sqlalchemy.exc import IntegrityError
+from fastapi import Header
 from ..models import Transaction, User
 from ..schemas import BulkDeleteIn, TxIn, TxPatch, tx_out
 from ..security import current_user
@@ -58,14 +61,20 @@ def list_txns(
 
 
 @router.post("", status_code=201)
-def create_txn(body: TxIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_txn(body: TxIn, user: User = Depends(current_user), db: Session = Depends(get_db), request_id:str|None=Header(None,alias="Idempotency-Key",min_length=8,max_length=80)):
+    if request_id:
+        db.add(ImportKey(user_id=user.id, key="entry:"+request_id))
     t = Transaction(
         user_id=user.id, type=body.type, amount=body.amount,
         category=body.category, note=body.note.strip(),
         date=body.date.replace(tzinfo=None),
     )
     db.add(t)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"Already submitted. Refresh transactions before retrying.")
     return {"transaction": tx_out(t)}
 
 
@@ -73,6 +82,8 @@ def _own_txn(txn_id: int, user: User, db: Session) -> Transaction:
     t = db.get(Transaction, txn_id)
     if not t or t.user_id != user.id:
         raise HTTPException(404, "Transaction not found")
+    if db.scalar(select(BankLine.id).where(BankLine.user_id==user.id, BankLine.transaction_id==t.id)):
+        raise HTTPException(409, "Unlink this item in Reconcile before changing it")
     return t
 
 
@@ -99,6 +110,8 @@ def delete_txn(txn_id: int, user: User = Depends(current_user), db: Session = De
 
 @router.post("/bulk-delete")
 def bulk_delete(body: BulkDeleteIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if db.scalar(select(BankLine.id).where(BankLine.user_id==user.id, BankLine.transaction_id.in_(body.ids))):
+        raise HTTPException(409,"Unlink reconciled items first")
     deleted = (
         db.query(Transaction)
         .filter(Transaction.user_id == user.id, Transaction.id.in_(body.ids))

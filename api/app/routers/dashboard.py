@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -24,15 +24,16 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
         return db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(
             Transaction.user_id == uid, *where)) or 0
 
-    today_spent = total(Transaction.type == "expense", Transaction.date >= today_start)
-    month_spent = total(Transaction.type == "expense", Transaction.date >= start, Transaction.date < end)
-    month_income = total(Transaction.type == "income", Transaction.date >= start, Transaction.date < end)
+    end_actual = today_start + timedelta(days=1)
+    today_spent = total(Transaction.type == "expense", Transaction.date >= today_start, Transaction.date < today_start + timedelta(days=1))
+    month_spent = total(Transaction.type == "expense", Transaction.date >= start, Transaction.date < end_actual)
+    month_income = total(Transaction.type == "income", Transaction.date >= start, Transaction.date < end_actual)
 
     overall = db.scalar(select(Budget).where(Budget.user_id == uid, Budget.category == "overall"))
     budget_amount = overall.amount if overall else 0
 
     recent = db.scalars(
-        select(Transaction).where(Transaction.user_id == uid)
+        select(Transaction).where(Transaction.user_id == uid,Transaction.date < end_actual)
         .order_by(Transaction.date.desc(), Transaction.id.desc()).limit(6)
     ).all()
 
@@ -44,9 +45,9 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
     # last 14 days spark
     since = today_start - timedelta(days=13)
     spark_rows = dict(db.execute(
-        select(func.strftime("%Y-%m-%d", Transaction.date), func.sum(Transaction.amount))
+        select(func.substr(Transaction.date.cast(String), 1, 10), func.sum(Transaction.amount))
         .where(Transaction.user_id == uid, Transaction.type == "expense", Transaction.date >= since)
-        .group_by(func.strftime("%Y-%m-%d", Transaction.date))
+        .group_by(func.substr(Transaction.date.cast(String), 1, 10))
     ).all())
     spark = [
         {"date": (since + timedelta(days=i)).strftime("%Y-%m-%d"),
@@ -69,7 +70,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
     top = db.execute(
         select(Transaction.category, func.sum(Transaction.amount))
         .where(Transaction.user_id == uid, Transaction.type == "expense",
-               Transaction.date >= start, Transaction.date < end)
+               Transaction.date >= start, Transaction.date < end_actual)
         .group_by(Transaction.category).order_by(func.sum(Transaction.amount).desc()).limit(1)
     ).first()
     if top and month_spent:

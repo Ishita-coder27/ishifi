@@ -15,6 +15,7 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str
     remember: bool = True
+    code: str | None = Field(None, min_length=6, max_length=16)
 
 
 class ForgotIn(BaseModel):
@@ -62,7 +63,7 @@ def user_out(u) -> dict:
 # ── transactions ────────────────────────────────────────────────────────
 class TxIn(BaseModel):
     type: str = Field(pattern="^(income|expense)$")
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, allow_inf_nan=False, le=1e12, multiple_of=0.01)
     category: str = Field(min_length=1, max_length=40)
     note: str = Field(default="", max_length=300)
     date: datetime
@@ -70,7 +71,7 @@ class TxIn(BaseModel):
 
 class TxPatch(BaseModel):
     type: str | None = Field(default=None, pattern="^(income|expense)$")
-    amount: float | None = Field(default=None, gt=0)
+    amount: float | None = Field(default=None, gt=0, allow_inf_nan=False, le=1e12, multiple_of=0.01)
     category: str | None = Field(default=None, min_length=1, max_length=40)
     note: str | None = Field(default=None, max_length=300)
     date: datetime | None = None
@@ -112,7 +113,7 @@ def cat_out(c) -> dict:
 # ── budgets ─────────────────────────────────────────────────────────────
 class BudgetIn(BaseModel):
     category: str = Field(min_length=1, max_length=40)  # slug or "overall"
-    amount: float = Field(ge=0)
+    amount: float = Field(ge=0, allow_inf_nan=False, le=1e12, multiple_of=0.01)
 
 
 # ── goals ───────────────────────────────────────────────────────────────
@@ -120,8 +121,8 @@ class GoalIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     icon: str = Field(default="🎯", max_length=8)
     color: str = Field(default="#FF6FAE", max_length=9)
-    target: float = Field(gt=0)
-    saved: float = Field(default=0, ge=0)
+    target: float = Field(gt=0, allow_inf_nan=False, le=1e12, multiple_of=0.01)
+    saved: float = Field(default=0, ge=0, le=1e12, multiple_of=0.01, allow_inf_nan=False)
     deadline: datetime | None = None
 
 
@@ -129,12 +130,12 @@ class GoalPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     icon: str | None = Field(default=None, max_length=8)
     color: str | None = Field(default=None, max_length=9)
-    target: float | None = Field(default=None, gt=0)
+    target: float | None = Field(default=None, gt=0, allow_inf_nan=False, le=1e12, multiple_of=0.01)
     deadline: datetime | None = None
 
 
 class ContributeIn(BaseModel):
-    amount: float  # negative allowed = withdraw
+    amount: float = Field(allow_inf_nan=False, ge=-1e12, le=1e12, multiple_of=0.01)  # negative allowed = withdraw
 
 
 def goal_out(g) -> dict:
@@ -157,7 +158,7 @@ class SubIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     icon: str = Field(default="🔁", max_length=8)
     color: str = Field(default="#C79BFF", max_length=9)
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, allow_inf_nan=False, le=1e12, multiple_of=0.01)
     cycle: str = Field(default="monthly", pattern="^(monthly|yearly)$")
     nextRenewal: datetime
     active: bool = True
@@ -167,7 +168,7 @@ class SubPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     icon: str | None = Field(default=None, max_length=8)
     color: str | None = Field(default=None, max_length=9)
-    amount: float | None = Field(default=None, gt=0)
+    amount: float | None = Field(default=None, gt=0, allow_inf_nan=False, le=1e12, multiple_of=0.01)
     cycle: str | None = Field(default=None, pattern="^(monthly|yearly)$")
     nextRenewal: datetime | None = None
     active: bool | None = None
@@ -217,7 +218,7 @@ class TwoFactorSetupOut(BaseModel):
 
 
 class TwoFactorVerifyIn(BaseModel):
-    code: str = Field(min_length=6, max_length=6)
+    code: str = Field(min_length=6, max_length=16)
 
 
 class TwoFactorEnableIn(BaseModel):

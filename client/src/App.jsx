@@ -2,6 +2,7 @@ import { AnimatePresence } from "framer-motion";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "./layouts/AppShell";
 import { RedirectIfAuthed, RequireAuth } from "./lib/auth";
+import Risk from "./pages/Risk";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdvancedAnalytics from "./pages/AdvancedAnalytics";
 import Analytics from "./pages/Analytics";
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/verify" element={<Verify />} />
           <Route path="/app" element={<RequireAuth><AppShell /></RequireAuth>}>
             <Route index element={<Dashboard />} />
+            <Route path="risk" element={<Risk />} />
             <Route path="transactions" element={<Transactions />} />
             <Route path="budgets" element={<Budgets />} />
             <Route path="analytics" element={<Analytics />} />

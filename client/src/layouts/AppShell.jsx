@@ -8,6 +8,7 @@ import { useAuth } from "../lib/auth";
 
 const NAV = [
   { to: "/app", label: "Dashboard", ico: "dashboard", end: true },
+  { to: "/app/risk", label: "Risk center", ico: "shield" },
   { to: "/app/transactions", label: "Transactions", ico: "transactions" },
   { to: "/app/budgets", label: "Budgets", ico: "budgets" },
   { to: "/app/analytics", label: "Analytics", ico: "analytics" },
@@ -18,10 +19,11 @@ const NAV = [
   { to: "/app/subscriptions", label: "Subscriptions", ico: "subscriptions" },
 ];
 const NAV_FOOT = [
+  { to: "/app/security", label: "Security", ico: "shield" },
   { to: "/app/profile", label: "Profile", ico: "profile" },
   { to: "/app/settings", label: "Settings", ico: "settings" },
 ];
-const MOBILE_NAV = [NAV[0], NAV[1], NAV[3], NAV[4], NAV_FOOT[1]];
+const MOBILE_NAV = [NAV[0], NAV[1], NAV[2], NAV[4], NAV_FOOT[2]];
 
 function SideLink({ item, collapsed }) {
   return (
@@ -147,7 +149,7 @@ export default function AppShell() {
       <nav className="mobile-nav">
         {MOBILE_NAV.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? "active" : "")}>
-            <span className="ico">{n.ico}</span>
+            <span className="ico"><Icon name={n.ico} size={20}/></span>
             {n.label.split(" ")[0]}
           </NavLink>
         ))}

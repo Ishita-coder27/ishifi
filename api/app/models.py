@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint,
+    Boolean, DateTime, Numeric, ForeignKey, Integer, String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -86,7 +86,7 @@ class Transaction(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     type: Mapped[str] = mapped_column(String(10))  # income | expense
-    amount: Mapped[float] = mapped_column(Float)
+    amount: Mapped[float] = mapped_column(Numeric(16, 2, asdecimal=False))
     category: Mapped[str] = mapped_column(String(40), index=True)  # category slug
     note: Mapped[str] = mapped_column(String(300), default="")
     date: Mapped[datetime] = mapped_column(DateTime, index=True)
@@ -102,7 +102,7 @@ class Budget(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     category: Mapped[str] = mapped_column(String(40))  # slug, or "overall"
-    amount: Mapped[float] = mapped_column(Float)
+    amount: Mapped[float] = mapped_column(Numeric(16, 2, asdecimal=False))
 
 
 class Goal(Base):
@@ -113,8 +113,8 @@ class Goal(Base):
     name: Mapped[str] = mapped_column(String(80))
     icon: Mapped[str] = mapped_column(String(8), default="🎯")
     color: Mapped[str] = mapped_column(String(9), default="#FF6FAE")
-    target: Mapped[float] = mapped_column(Float)
-    saved: Mapped[float] = mapped_column(Float, default=0)
+    target: Mapped[float] = mapped_column(Numeric(16, 2, asdecimal=False))
+    saved: Mapped[float] = mapped_column(Numeric(16, 2, asdecimal=False), default=0)
     deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reached: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of hit milestones (%)
@@ -129,7 +129,7 @@ class Subscription(Base):
     name: Mapped[str] = mapped_column(String(80))
     icon: Mapped[str] = mapped_column(String(8), default="🔁")
     color: Mapped[str] = mapped_column(String(9), default="#C79BFF")
-    amount: Mapped[float] = mapped_column(Float)
+    amount: Mapped[float] = mapped_column(Numeric(16, 2, asdecimal=False))
     cycle: Mapped[str] = mapped_column(String(10), default="monthly")  # monthly | yearly
     next_renewal: Mapped[datetime] = mapped_column(DateTime)
     active: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -10,15 +10,16 @@ from sklearn.ensemble import IsolationForest
 from sklearn.linear_model import LinearRegression
 
 from . import models
+from .finance import month
 from .database import SessionLocal
 
 
 class SpendingAnalyzer:
     """ML-powered spending analysis."""
 
-    def __init__(self, user_id: int):
+    def __init__(self, user_id: int, db=None):
         self.user_id = user_id
-        self.db = SessionLocal()
+        self.db = db if db is not None else SessionLocal()
 
     def get_transactions(self, days_back: int = 180):
         """Fetch user transactions from the past N days."""
@@ -26,6 +27,7 @@ class SpendingAnalyzer:
         txns = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.date >= cutoff,
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.type == "expense",
         ).all()
         return txns
@@ -41,12 +43,11 @@ class SpendingAnalyzer:
             return []  # Need enough data
 
         # Prepare features: [amount, day_of_week, hour, category_encoding]
+        categories = {key: i for i, key in enumerate(sorted({t.category for t in txns}))}
         X = []
         for tx in txns:
             dow = tx.date.weekday()
-            hour = tx.date.hour
-            cat_code = hash(tx.category) % 100  # Simple category encoding
-            X.append([tx.amount, dow, hour, cat_code])
+            X.append([tx.amount, dow, categories[tx.category]])
 
         X = np.array(X)
         if X.shape[0] < 10:
@@ -77,26 +78,32 @@ class SpendingAnalyzer:
         cat_avg = np.mean([t.amount for t in all_txns if t.category == tx.category])
         if tx.amount > cat_avg * 2:
             return f"2x higher than typical {tx.category} spend"
-        if tx.amount > np.percentile([t.amount for t in all_txns], 90):
+        if tx.amount > np.percentile([t.amount for t in all_txns if t.category == tx.category], 90):
             return "Top 10% spending in this category"
         return "Unusual pattern detected"
 
     # ── spending prediction ──────────────────────────────────────────────
     def predict_next_month(self) -> dict:
         """Forecast spending for next month by category using linear regression."""
-        txns = self.get_transactions(days_back=180)
-        if len(txns) < 20:
-            return {}
-
-        # Group by month and category
+        now = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        txns = self.db.query(models.Transaction).filter(
+            models.Transaction.user_id == self.user_id,
+            models.Transaction.type == "expense",
+            models.Transaction.date >= month(now,-6), models.Transaction.date < now,
+        ).all()
         monthly_data = defaultdict(lambda: defaultdict(float))
         for tx in txns:
-            month_key = tx.date.strftime("%Y-%m")
-            monthly_data[month_key][tx.category] += tx.amount
+            monthly_data[tx.date.strftime("%Y-%m")][tx.category] += tx.amount
+        months = []
+        for i in range(6,0,-1):
+            period = month(now,-i).strftime("%Y-%m")
+            if period not in monthly_data:
+                months = []
+            else:
+                months.append(period)
 
         predictions = {}
         for category in set(tx.category for tx in txns):
-            months = sorted(monthly_data.keys())
             if len(months) < 3:
                 continue
 
@@ -139,9 +146,9 @@ class SpendingAnalyzer:
         best_match = None
         best_score = 0.0
 
-        for category, keywords in DEFAULT_CATEGORIES.items():
+        for category, keywords in [(c["slug"], [c["slug"], *c["name"].lower().split()]) for c in DEFAULT_CATEGORIES]:
             for keyword in keywords:
-                if keyword in note_lower:
+                if len(keyword) >= 3 and keyword in note_lower:
                     # Score based on match quality
                     keyword_len = len(keyword)
                     note_len = len(note_lower)
@@ -161,13 +168,14 @@ class SpendingAnalyzer:
             return []
 
         insights = []
+        symbol = self.db.get(models.User, self.user_id).currency
         df = pd.DataFrame([
             {
                 "amount": t.amount,
                 "category": t.category,
                 "date": t.date,
                 "day_of_week": t.date.strftime("%A"),
-                "hour": t.date.hour,
+                "hour": t.date.hour if t.date.hour not in (0, 12) else None,
             }
             for t in txns
         ])
@@ -175,7 +183,7 @@ class SpendingAnalyzer:
         # Insight 1: Highest spending category
         top_cat = df.groupby("category")["amount"].sum().idxmax()
         top_amt = df[df["category"] == top_cat]["amount"].sum()
-        insights.append(f"💸 {top_cat.title()} is your biggest spend at ₹{int(top_amt)}")
+        insights.append(f"💸 {top_cat.title()} is your biggest spend at {symbol}{int(top_amt)}")
 
         # Insight 2: Day of week pattern
         dow_spending = df.groupby("day_of_week")["amount"].sum()
@@ -183,23 +191,24 @@ class SpendingAnalyzer:
         insights.append(f"📅 You spend most on {heaviest_day}s")
 
         # Insight 3: Time of day pattern
-        morning_spend = df[df["hour"] < 12]["amount"].sum()
-        evening_spend = df[(df["hour"] >= 18)]["amount"].sum()
+        hours = pd.to_numeric(df["hour"], errors="coerce")
+        morning_spend = df[hours < 12]["amount"].sum()
+        evening_spend = df[hours >= 18]["amount"].sum()
         if evening_spend > morning_spend:
             insights.append("🌙 Most spending happens in the evening")
-        else:
+        elif morning_spend > evening_spend:
             insights.append("☀️ You're an early spender — most action before noon")
 
         # Insight 4: Savings opportunity
         avg_daily = df["amount"].sum() / 90
         if avg_daily > 500:
             potential = avg_daily * 0.1  # 10% reduction
-            insights.append(f"💡 Cutting 10% could save ₹{int(potential)}/day = ₹{int(potential*30)}/month")
+            insights.append(f"💡 Cutting 10% could save {symbol}{int(potential)}/day = {symbol}{int(potential*30)}/month")
 
         # Insight 5: Frequency vs amount
         freq = len(df)
         if freq > 90:
-            insights.append(f"⚡ You log {freq} transactions — that's {freq//3}/day on average")
+            insights.append(f"⚡ You log {freq} transactions — that's {round(freq/90, 1)}/day on average")
 
         return insights[:5]  # Return top 5 insights
 
@@ -215,6 +224,7 @@ def analyze_user(user_id: int) -> dict:
     try:
         return {
             "anomalies": analyzer.detect_anomalies(),
+            "enough_data": len(analyzer.get_transactions(90)) >= 10,
             "predictions": analyzer.predict_next_month(),
             "insights": analyzer.generate_insights(),
         }

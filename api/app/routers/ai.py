@@ -14,13 +14,13 @@ def detect_anomalies(user: User = Depends(current_user)):
     """Detect unusual spending patterns in the last 90 days."""
     analyzer = SpendingAnalyzer(user.id)
     try:
-        anomalies = analyzer.detect_anomalies(threshold=0.15)
+        anomalies = analyzer.detect_anomalies()
         return {
             "anomalies": anomalies,
             "count": len(anomalies),
             "message": (
                 f"Found {len(anomalies)} unusual spending patterns"
-                if anomalies else "Your spending looks normal — no anomalies detected"
+                if anomalies else ("No unusual items detected" if len(analyzer.get_transactions(90))>=10 else "Need 10 expenses in 90 days")
             ),
         }
     finally:
@@ -42,7 +42,7 @@ def predict_spending(user: User = Depends(current_user)):
         return {
             "predictions": predictions,
             "total_predicted": round(total_predicted, 2),
-            "confidence": "medium" if len(predictions) >= 5 else "low",
+            "method": "linear trend", "confidence": "unvalidated",
         }
     finally:
         analyzer.close()

@@ -11,6 +11,8 @@ import json
 import random
 from datetime import datetime, timedelta
 
+from .risk_models import owned_tables
+from .models import AuditLog, TwoFactorAuth, UserSession
 from .database import Base, SessionLocal, engine
 from .defaults import DEFAULT_CATEGORIES
 from .models import Budget, Category, Goal, Subscription, Transaction, User
@@ -27,7 +29,7 @@ def run_seed():
     existing = db.query(User).filter(User.email == EMAIL).first()
     if existing:
         uid = existing.id
-        for model in (Transaction, Goal, Budget, Category, Subscription):
+        for model in (*owned_tables, AuditLog, TwoFactorAuth, UserSession, Transaction, Goal, Budget, Category, Subscription):
             db.query(model).filter(model.user_id == uid).delete()
         db.delete(existing)
         db.commit()

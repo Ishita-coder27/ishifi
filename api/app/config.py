@@ -1,4 +1,5 @@
 import os
+from secrets import token_urlsafe
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -8,9 +9,9 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = BASE_DIR / "aurum.db"
 
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH}")
-ACCESS_SECRET = os.getenv("JWT_ACCESS_SECRET", "aurum-dev-access-secret")
-REFRESH_SECRET = os.getenv("JWT_REFRESH_SECRET", "aurum-dev-refresh-secret")
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH}").replace("postgres://", "postgresql+psycopg://", 1).replace("postgresql://", "postgresql+psycopg://", 1)
+ACCESS_SECRET = os.getenv("JWT_ACCESS_SECRET", token_urlsafe(48))
+REFRESH_SECRET = os.getenv("JWT_REFRESH_SECRET", token_urlsafe(48))
 
 # Comma-separated list of allowed frontend origins (e.g. Vercel prod + preview URLs).
 CLIENT_ORIGIN = os.getenv("CLIENT_ORIGIN", "http://localhost:5173")
@@ -23,10 +24,14 @@ IS_DEV = os.getenv("ENV", "development") != "production"
 COOKIE_SAMESITE = "lax" if IS_DEV else "none"
 REDIS_URL = os.getenv("REDIS_URL")
 
-# Auto-seed the demo account on boot in production so the live link never
-# shows an empty app after Render's free-tier disk resets. Off by default
-# in local dev — run `python seed.py` there instead.
-SEED_DEMO_ON_BOOT = os.getenv("SEED_DEMO_ON_BOOT", "0" if IS_DEV else "1") == "1"
+# Only explicitly enabled demo installations should create a shared user.
+SEED_DEMO_ON_BOOT = os.getenv("SEED_DEMO_ON_BOOT", "0") == "1"
+
+if not IS_DEV:
+    if not all(os.getenv(k) for k in ("JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET")):
+        raise RuntimeError("Production requires persistent session secrets")
+    if DATABASE_URL.startswith("sqlite") and os.getenv("ALLOW_DEMO_SQLITE") != "1":
+        raise RuntimeError("Set a durable DATABASE_URL or explicitly enable demo-only SQLite")
 
 ACCESS_TTL_MIN = 15
 REFRESH_TTL_DAYS = 30

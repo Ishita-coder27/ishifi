@@ -55,7 +55,8 @@ def update_goal(goal_id: int, body: GoalPatch, user: User = Depends(current_user
 @router.post("/{goal_id}/contribute")
 def contribute(goal_id: int, body: ContributeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     g = _own_goal(goal_id, user, db)
-    g.saved = max(0.0, round(g.saved + body.amount, 2))
+    from ..finance import minor,major
+    g.saved = major(min(minor(g.target),max(0,minor(g.saved)+minor(body.amount))))
 
     pct = g.saved / g.target * 100 if g.target else 0
     reached = set(json.loads(g.reached or "[]"))

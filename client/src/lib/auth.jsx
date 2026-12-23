@@ -30,8 +30,9 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("aurum:logout", onLogout);
   }, []);
 
-  const login = useCallback(async (email, password, remember) => {
-    const data = await api.post("/api/auth/login", { email, password, remember });
+  const login = useCallback(async (email, password, remember, code) => {
+    const data = await api.post("/api/auth/login", { email, password, remember, code });
+    if (data.requires2fa) return data;
     setAccessToken(data.accessToken);
     adopt(data.user);
     return data;

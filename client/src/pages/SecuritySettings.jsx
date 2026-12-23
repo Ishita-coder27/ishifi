@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import Icon from "../components/Icon";
 import { Button, Field, Modal, Skeleton, stagger, useToast } from "../components/ui";
-import { api } from "../lib/api";
+import { api, setAccessToken } from "../lib/api";
 
 export default function SecuritySettings() {
   const toast = useToast();
@@ -43,7 +43,7 @@ export default function SecuritySettings() {
       return;
     }
     try {
-      await api.post("/api/auth/2fa/enable", { code: verifyCode });
+      setAccessToken((await api.post("/api/auth/2fa/enable", { code: verifyCode })).accessToken);
       toast.success("2FA enabled", " Your account is now more secure");
       setShowModal(false);
       setVerifyCode("");
@@ -56,7 +56,9 @@ export default function SecuritySettings() {
   const disable2FA = async () => {
     if (window.confirm("Are you sure? This will disable 2FA.")) {
       try {
-        await api.post("/api/auth/2fa/disable");
+        const code = window.prompt("Enter your authenticator or recovery code");
+        if (!code) return;
+        setAccessToken((await api.post("/api/auth/2fa/disable", {code})).accessToken);
         toast.success("2FA disabled", " You can re-enable it anytime");
         loadStatus();
       } catch (e) {
@@ -106,9 +108,12 @@ export default function SecuritySettings() {
       <motion.div className="card card-pad" variants={stagger.item} style={{ marginBottom: 24 }}>
         <b style={{ fontSize: 16, display: "block", marginBottom: 12 }}>Active Sessions</b>
         <div style={{ fontSize: 13, color: "var(--muted)" }}>
-          View and manage devices where you're logged in. You can sign out remotely from any device.
+          Keep this session and sign out other devices.
         </div>
-        <Button variant="soft" style={{ marginTop: 12 }}>View all sessions</Button>
+        <Button variant="soft" style={{ marginTop: 12 }} onClick={async ()=>{
+          try {setAccessToken((await api.post("/api/auth/2fa/revoke-others")).accessToken);toast.success("Other sessions revoked");}
+          catch(e){toast.error(e.message)}
+        }}>Sign out other devices</Button>
       </motion.div>
 
       {/* Security Tips */}

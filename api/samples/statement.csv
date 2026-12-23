@@ -1,0 +1,5 @@
+Date,Description,Amount,Reference,Currency
+2026-06-01,Salary,75000,TEST-SALARY,INR
+2026-06-02,Rent,-15000,TEST-RENT,INR
+2026-06-03,Book Shop,-1416,TEST-SHOP,INR
+2026-06-05,Book Shop refund,500,TEST-CREDIT,INR

@@ -33,6 +33,7 @@ function Stat({ label, value, sub, icon, delay = 0 }) {
 export default function Dashboard() {
   const { user } = useAuth();
   const { data, loading, reload } = useFetch("/api/dashboard");
+  const { data: cashPlan } = useFetch("/api/risk/cashflow");
   const { categories, info } = useCategories();
   const [modal, setModal] = useState(null); // "expense" | "income" | null
 
@@ -53,7 +54,7 @@ export default function Dashboard() {
   const budgetPct = data.budget ? Math.min(data.monthSpent / data.budget * 100, 100) : 0;
   const over = data.budget && data.monthSpent > data.budget;
   const savingsRate = data.monthIncome > 0
-    ? Math.max(Math.round((data.monthIncome - data.monthSpent) / data.monthIncome * 100), 0) : null;
+    ? Math.round((data.monthIncome - data.monthSpent) / data.monthIncome * 100) : null;
 
   return (
     <motion.div variants={stagger.container} initial="initial" animate="animate">
@@ -84,11 +85,22 @@ export default function Dashboard() {
             {savingsRate == null ? "—" : `${savingsRate}%`}
           </div>
           <div style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 3 }}>
-            {savingsRate == null ? "log income to see this" : savingsRate >= 20 ? "healthy and growing" : "room to grow"}
+            {savingsRate == null ? "log income to see this" : savingsRate < 0 ? money(data.monthSpent - data.monthIncome) + " deficit" : savingsRate >= 20 ? "healthy and growing" : "room to grow"}
           </div>
         </motion.div>
       </div>
 
+      <Link to="/app/risk" className="card card-pad r-row r-spread" style={{display:"flex",marginBottom:16,textDecoration:"none",color:"var(--text)"}}>
+        <div><b>Cash-flow outlook</b>
+          <div style={{color:"var(--text-2)",fontSize:13,marginTop:4}}>
+            {!cashPlan?"Test a late salary, check bank entries or automate your weekly review."
+              : cashPlan.stale?"Refresh your saved cash balance to update your plan."
+              : cashPlan.first?"Projected shortfall on "+cashPlan.days[cashPlan.first-1].date+" · "+money(cashPlan.bufferGap)+" needed to preserve your cushion"
+              : "Saved plan · lowest projected close "+money(cashPlan.low)}
+          </div>
+        </div>
+        <b style={{fontSize:14}}>Open risk center →</b>
+      </Link>
       {/* budget bar */}
       {data.budget > 0 && (
         <motion.div className="card card-pad" variants={stagger.item} style={{ marginBottom: 16 }}>

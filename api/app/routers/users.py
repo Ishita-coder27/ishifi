@@ -1,4 +1,10 @@
 import json
+from collections import Counter
+from hashlib import sha256
+from sqlalchemy.exc import IntegrityError
+from ..risk_models import ImportKey, owned_tables, Plan, BankLine, Refund, Receipt
+from ..finance import minor
+from ..models import TwoFactorAuth, UserSession, AuditLog
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -23,6 +29,10 @@ def me(user: User = Depends(current_user)):
 @router.patch("/me")
 def patch_me(body: ProfilePatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
     data = body.model_dump(exclude_none=True)
+    if data.get("currency",user.currency) != user.currency and any(
+        db.scalar(select(m.id).where(m.user_id==user.id).limit(1)) for m in (Transaction, Budget, Subscription, Goal, Plan, BankLine, Refund, Receipt)
+    ):
+        raise HTTPException(409, "Currency is fixed once financial data exists. Conversion requires exchange rates.")
     if "notifications" in data:
         merged = json.loads(user.notifications or "{}")
         merged.update(data.pop("notifications"))
@@ -67,7 +77,7 @@ def stats(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.delete("/me")
 def delete_me(response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
     uid = user.id
-    for model in (Transaction, Goal, Budget, Category, Subscription):
+    for model in (*owned_tables, TwoFactorAuth, UserSession, AuditLog, Transaction, Goal, Budget, Category, Subscription):
         db.query(model).filter(model.user_id == uid).delete()
     db.delete(user)
     db.commit()
@@ -79,6 +89,7 @@ def delete_me(response: Response, user: User = Depends(current_user), db: Sessio
 def export_data(user: User = Depends(current_user), db: Session = Depends(get_db)):
     uid = user.id
     return {
+        "currency": user.currency,
         "exportedAt": datetime.now(timezone.utc).isoformat(),
         "transactions": [tx_out(t) for t in db.scalars(select(Transaction).where(Transaction.user_id == uid)).all()],
         "budgets": [{"category": b.category, "amount": b.amount}
@@ -91,8 +102,26 @@ def export_data(user: User = Depends(current_user), db: Session = Depends(get_db
 
 @router.post("/me/import")
 def import_data(body: ImportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    for t in body.transactions:
+    def signature(t):
+        return (t.type, minor(t.amount), t.category, t.note.strip(), t.date.replace(tzinfo=None).isoformat())
+
+    items = [signature(t) for t in body.transactions]
+    key = sha256(json.dumps(sorted(items)).encode()).hexdigest()
+    if db.scalar(select(ImportKey.id).where(ImportKey.user_id==user.id, ImportKey.key==key)):
+        return {"imported":0, "skipped":len(items)}
+    counts = Counter(signature(t) for t in db.scalars(select(Transaction).where(Transaction.user_id == user.id)))
+    db.add(ImportKey(user_id=user.id, key=key))
+    added = 0
+    for t, item in zip(body.transactions, items):
+        if counts[item]:
+            counts[item] -= 1
+            continue
         db.add(Transaction(user_id=user.id, type=t.type, amount=t.amount,
-                           category=t.category, note=t.note, date=t.date.replace(tzinfo=None)))
-    db.commit()
-    return {"imported": len(body.transactions)}
+                           category=t.category, note=t.note.strip(), date=t.date.replace(tzinfo=None)))
+        added += 1
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Import conflict. Reload to check the previous batch.")
+    return {"imported":added, "skipped":len(items)-added}

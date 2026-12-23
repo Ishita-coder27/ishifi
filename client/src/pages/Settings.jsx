@@ -90,13 +90,14 @@ export default function Settings() {
     try {
       const text = await file.text();
       const json = JSON.parse(text);
+      if (json.currency && json.currency !== user.currency) throw new Error("Check the export currency before importing");
       const txns = (json.transactions || []).map((t) => ({
         type: t.type, amount: t.amount, category: t.category,
         note: t.note || "", date: t.date,
       }));
       if (!txns.length) throw new Error("No transactions found in that file");
       const res = await api.post("/api/users/me/import", { transactions: txns });
-      toast.success(`Imported ${res.imported} transactions 📥`);
+      toast.success(`Imported ${res.imported} transactions · ${res.skipped} already present`);
     } catch (e) {
       toast.error("Import failed", ` ${e.message}`);
     } finally {
@@ -177,9 +178,14 @@ export default function Settings() {
           <Field label="Currency">
             <select className="input" value={user?.currency || "₹"}
               onChange={async (e) => {
-                setCurrency(e.target.value);
-                await updateProfile({ currency: e.target.value });
-                toast.success("Currency updated", ` Showing amounts in ${e.target.value}`);
+                const currency = e.target.value;
+                try {
+                  await updateProfile({currency});
+                  setCurrency(currency);
+                  toast.success("Currency updated");
+                } catch (e) {
+                  toast.error(e.message);
+                }
               }}>
               {CURRENCIES.map((c) => <option key={c.sym} value={c.sym}>{c.sym} — {c.name}</option>)}
             </select>

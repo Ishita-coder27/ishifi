@@ -31,7 +31,7 @@ def sign_access(user: User) -> str:
     return jwt.encode(
         {
             "sub": str(user.id),
-            "email": user.email,
+            "email": user.email, "tv": user.token_version,
             "exp": datetime.now(timezone.utc) + timedelta(minutes=config.ACCESS_TTL_MIN),
         },
         config.ACCESS_SECRET,
@@ -90,7 +90,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired")
     user = db.get(User, int(payload["sub"]))
-    if not user:
+    if not user or payload.get("tv") != user.token_version:
         raise HTTPException(401, "Account no longer exists")
     return user
 

@@ -80,7 +80,7 @@ export default function Insights() {
         <motion.div className="card card-pad" variants={stagger.item}>
           <b style={{ fontSize: 15, marginBottom: 12 }}>⚠️ Unusual Spending</b>
           {anomalies.length === 0 ? (
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>Your spending looks normal</div>
+            <div style={{ fontSize: 13, color: "var(--muted)" }}>{analysis.enough_data ? "No unusual items found" : "Log at least 10 expenses in 90 days to check"}</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {anomalies.map((anom) => (
@@ -101,7 +101,7 @@ export default function Insights() {
         <motion.div className="card card-pad" variants={stagger.item}>
           <b style={{ fontSize: 15, marginBottom: 12 }}>📈 Next Month Forecast</b>
           {Object.keys(predictions).length === 0 ? (
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>Need 3+ months history to predict</div>
+            <div style={{ fontSize: 13, color: "var(--muted)" }}>Need three consecutive completed months of expenses</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {Object.entries(predictions)

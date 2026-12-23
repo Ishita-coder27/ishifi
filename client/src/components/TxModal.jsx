@@ -1,7 +1,7 @@
 import Icon from "./Icon";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { api,request } from "../lib/api";
 import { todayISO } from "../lib/format";
 import { useFx } from "./effects";
 import { Button, Field, Modal, useToast } from "./ui";
@@ -17,10 +17,12 @@ export default function TxModal({ open, onClose, onSaved, categories, initial })
   const [note, setNote] = useState("");
   const [date, setDate] = useState(todayISO());
   const [errors, setErrors] = useState({});
+  const [entryId,setEntryId]=useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
+      setEntryId(Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"));
       setType(initial?.type || "expense");
       setAmount(initial?.amount ?? "");
       setCategory(initial?.category || (initial?.type === "income" ? "salary" : "food"));
@@ -45,7 +47,7 @@ export default function TxModal({ open, onClose, onSaved, categories, initial })
         await api.patch(`/api/transactions/${initial.id}`, body);
         toast.success("Updated", " Transaction saved.");
       } else {
-        await api.post("/api/transactions", body);
+        await request("/api/transactions",{method:"POST",body,headers:{"Idempotency-Key":entryId}});
         if (type === "income") {
           fx.coins(innerWidth / 2, innerHeight / 2);
           toast.success("Income logged", " Lovely to see money coming in.");

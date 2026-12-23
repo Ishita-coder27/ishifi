@@ -1,7 +1,7 @@
 // Tier 6: Advanced Service Worker with full offline support
 // Uses IndexedDB for persistent offline storage
 
-const CACHE_VERSION = 'ishifi-v2'
+const CACHE_VERSION = 'ishifi-v3'
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`
 const API_CACHE = `${CACHE_VERSION}-api`
 const DB_NAME = 'IshiFi'
@@ -43,7 +43,7 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const caches_list = await caches.keys()
       for (const cacheName of caches_list) {
-        if (cacheName !== ASSETS_CACHE && cacheName !== API_CACHE) {
+        if (/^(aurum-|ishifi-)/.test(cacheName) && cacheName !== ASSETS_CACHE && cacheName !== API_CACHE) {
           console.log('[SW] Deleting old cache:', cacheName)
           await caches.delete(cacheName)
         }
@@ -111,8 +111,8 @@ self.addEventListener('fetch', (event) => {
   }
 
   // API calls: Network-first with offline fallback
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(handleAPIRequest(request))
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/graphql')) {
+    // Personal records are always fetched with the current session.
     return
   }
 
@@ -266,12 +266,13 @@ async function syncOfflineChanges() {
     // Process each queued change
     for (const item of queue) {
       try {
-        await fetch(item.url, {
+        const response = await fetch(item.url, {
           method: item.method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(item.data)
         })
 
+        if (!response.ok) continue
         // Remove from queue on success
         await new Promise((resolve, reject) => {
           const req = store.delete(item.id)

@@ -13,39 +13,23 @@ except ImportError:
 
 def extract_amount(text: str) -> float | None:
     """Extract amount from receipt text using regex."""
-    # Look for currency followed by numbers
-    patterns = [
-        r'(?:₹|rs\.?|inr)\s*([0-9,]+(?:\.[0-9]{2})?)',  # ₹1,000 or rs 500
-        r'([0-9,]+(?:\.[0-9]{2})?)\s*(?:₹|rs\.?|inr)',  # 500 rs
-        r'total[:\s]+₹?([0-9,]+(?:\.[0-9]{2})?)',  # total: 500
-        r'(?:amount|price)[:\s]+₹?([0-9,]+(?:\.[0-9]{2})?)',  # amount: 500
-    ]
-
-    text_lower = text.lower()
-    for pattern in patterns:
-        matches = re.finditer(pattern, text_lower, re.IGNORECASE)
-        for match in matches:
-            amount_str = match.group(1).replace(",", "")
-            try:
-                return float(amount_str)
-            except ValueError:
-                continue
-
-    # Fallback: find the largest number in the text
-    numbers = re.findall(r'[0-9,]+(?:\.[0-9]{2})?', text)
-    if numbers:
+    # Prefer an explicit final total. Never infer a total from an arbitrary phone/date/ID.
+    totals = re.findall(r"(?im)^\s*(?:grand\s+total|amount\s+(?:paid|due)|total(?:\s+amount)?|net payable)\s*[:=\-]?\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:inr|₹)?\s*$", text)
+    values = totals or re.findall(r"(?i)(?:₹|rs\.?|inr|\$)\s*([\d,]+(?:\.\d{1,2})?)", text)
+    unique = {v.replace(",", "") for v in values}
+    if len(unique) == 1:
         try:
-            return float(numbers[-1].replace(",", ""))
+            value = float(unique.pop())
+            return value if 0 < value <= 1e12 else None
         except ValueError:
             pass
-
     return None
 
 
 def extract_date(text: str) -> str | None:
     """Extract date from receipt text."""
     date_patterns = [
-        r'(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})',  # 12/31/2024 or 31-12-2024
+        r'\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b',  # 12/31/2024 or 31-12-2024
         r'(\d{4}[-/]\d{1,2}[-/]\d{1,2})',  # 2024-12-31
     ]
 
@@ -76,7 +60,7 @@ def process_receipt(image_bytes: bytes) -> dict:
             image = image.convert("RGB")
 
         # Extract text using OCR
-        text = pytesseract.image_to_string(image)
+        text = pytesseract.image_to_string(image, timeout=12)
 
         # Parse text
         amount = extract_amount(text)
@@ -87,7 +71,7 @@ def process_receipt(image_bytes: bytes) -> dict:
             "amount": amount,
             "date": date,
             "text": text[:500],  # First 500 chars
-            "confidence": "medium",  # Would need tesseract confidence API for high accuracy
+            "review_required": True,
         }
     except Exception as e:
         return {

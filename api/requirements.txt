@@ -19,3 +19,7 @@ strawberry-graphql[fastapi]>=0.217
 redis>=5.0
 aioredis>=2.0
 cachetools>=5.3
+
+pypdf>=5.5
+psycopg[binary]>=3.2
+httpx>=0.27

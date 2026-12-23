@@ -34,3 +34,9 @@ npm-debug.log*
 .claude/
 .DS_Store
 Thumbs.db
+
+*.db-shm
+*.db-wal
+*.db-journal
+.ruff_cache/
+.pytest_cache/

@@ -4,6 +4,12 @@ A full-stack personal finance product: React SPA (Vite + React Router +
 Framer Motion, custom design system, 6 switchable themes) over a FastAPI +
 SQLite backend with JWT auth (access + rotating refresh cookie).
 
+## Financial risk center
+
+Open the [Risk Center guide](RISK_CENTER.md) for the local preview, sample statements, controls, workflow schedules, benchmark and deployment prerequisites. The built preview uses a separate database. For a fresh checkout, install the API requirements, build the client and run `python api/preview.py`.
+
+The eight tools cover liquidity stress testing, debt, bank reconciliation, partial refunds, transaction review, automated reports, failure drills and model evaluation. Try `python api/benchmark.py` and `python -m unittest discover -s api/tests -v` from the project root.
+
 ## Run it
 
 ```
@@ -24,8 +30,7 @@ Open http://localhost:5173 — sign up, or use the demo account
 
 Screens: Dashboard, Transactions, Budgets, Analytics, Savings Goals,
 Categories, Subscriptions, Profile, Settings. Auth: login / signup /
-forgot / reset / email-verify (mock mailer prints links to the API console
-and surfaces them in the UI in dev). Themes persist per device; currency
+forgot / reset / email-verify (the development mailer surfaces links only in the local UI). Themes persist per device; currency
 and data export/import live in Settings.
 
 ---

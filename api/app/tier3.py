@@ -9,6 +9,8 @@ import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 
 from . import models
+from .finance import annual_cost, minor, major, month, monthly_cash
+from math import ceil
 from .database import SessionLocal
 
 
@@ -29,45 +31,24 @@ class AdvancedAnalytics:
         if not goals:
             return {}
 
+        periods = monthly_cash(self.db, self.user_id)
+        if not periods or not any(i for i, e in periods):
+            return {}
+        pool = max(0, sum(i - e for i, e in periods) // len(periods))
+        # Share the same surplus across open goals, never allocating it twice.
+        per_goal = pool // len(goals)
         predictions = {}
-
+        now = datetime.now()
         for goal in goals:
-            # Get monthly savings rate
-            txns = self.db.query(models.Transaction).filter(
-                models.Transaction.user_id == self.user_id,
-                models.Transaction.type == "income",
-            ).all()
-
-            if not txns:
-                continue
-
-            # Calculate average monthly income
-            monthly_income = {}
-            for tx in txns:
-                month_key = tx.date.strftime("%Y-%m")
-                monthly_income[month_key] = monthly_income.get(month_key, 0) + tx.amount
-
-            if not monthly_income:
-                continue
-
-            avg_monthly = np.mean(list(monthly_income.values()))
-            remaining = max(0, goal.target - goal.saved)
-
-            if avg_monthly > 0:
-                months_to_goal = remaining / avg_monthly
-                achievement_date = datetime.now() + timedelta(days=months_to_goal * 30)
-
-                predictions[goal.id] = {
-                    "goal_name": goal.name,
-                    "target": goal.target,
-                    "saved": goal.saved,
-                    "remaining": remaining,
-                    "avg_monthly_savings": round(avg_monthly, 2),
-                    "months_to_achievement": round(months_to_goal, 1),
-                    "predicted_date": achievement_date.isoformat(),
-                    "on_track": goal.deadline is None or achievement_date <= goal.deadline,
-                }
-
+            remaining = max(0, minor(goal.target) - minor(goal.saved))
+            months = ceil(remaining / per_goal) if per_goal else None
+            eta = month(now, months) if months is not None and months <= 1200 else None
+            predictions[goal.id] = {
+                "goal_name": goal.name, "target": goal.target, "saved": goal.saved,
+                "remaining": major(remaining), "avg_monthly_savings": major(per_goal),
+                "months_to_achievement": months, "predicted_date": eta.isoformat() if eta else None,
+                "on_track": bool(eta and (not goal.deadline or eta.date() <= goal.deadline.date())),
+            }
         return predictions
 
     def get_spending_optimization(self) -> list[dict]:
@@ -75,6 +56,7 @@ class AdvancedAnalytics:
         txns = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "expense",
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.date >= datetime.now() - timedelta(days=90),
         ).all()
 
@@ -124,7 +106,8 @@ class AdvancedAnalytics:
         txns = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "expense",
-            models.Transaction.date >= datetime.now().replace(day=1),
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
+            models.Transaction.date >= datetime.now().replace(day=1,hour=0,minute=0,second=0,microsecond=0),
         ).all()
 
         monthly_spent = sum(t.amount for t in txns)
@@ -160,7 +143,7 @@ class AdvancedAnalytics:
             models.Subscription.active.is_(True),
         ).all()
 
-        annual_sub_cost = sum(s.amount * (12 if s.cycle == "yearly" else 1) for s in subs)
+        annual_sub_cost = major(sum(annual_cost(s) for s in subs))
 
         if annual_sub_cost > 5000:  # More than ₹5k/year on subscriptions
             recommendations.append(
@@ -172,12 +155,14 @@ class AdvancedAnalytics:
         txns_income = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "income",
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.date >= datetime.now() - timedelta(days=90),
         ).all()
 
         txns_expense = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "expense",
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.date >= datetime.now() - timedelta(days=90),
         ).all()
 
@@ -203,21 +188,25 @@ class AdvancedAnalytics:
         txns_income = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "income",
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.date >= datetime.now() - timedelta(days=90),
         ).all()
 
         txns_expense = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "expense",
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.date >= datetime.now() - timedelta(days=90),
         ).all()
 
-        total_income = sum(t.amount for t in txns_income) or 1
+        total_income = sum(t.amount for t in txns_income)
+        if total_income <= 0:
+            return {"overall_score": None, "grade": None, "weights": {}, "status": "insufficient_data"}
         total_expense = sum(t.amount for t in txns_expense)
         savings_rate = max(0, (total_income - total_expense) / total_income)
         savings_score = min(30, savings_rate * 150)  # 20% = 30 points
         score += savings_score
-        weights["savings_rate"] = {"score": round(savings_score), "target": 30, "status": "good" if savings_rate > 0.2 else "needs_improvement"}
+        weights["savings_rate"] = {"score": round(savings_score), "target": 30, "status": "good" if savings_rate >= 0.2 else "needs_improvement"}
 
         # 2. Budget adherence (25 points)
         budgets = self.db.query(models.Budget).filter(
@@ -230,7 +219,8 @@ class AdvancedAnalytics:
             for tx in self.db.query(models.Transaction).filter(
                 models.Transaction.user_id == self.user_id,
                 models.Transaction.type == "expense",
-                models.Transaction.date >= month_start,
+                models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
+            models.Transaction.date >= month_start,
             ).all():
                 spent_by_category[tx.category] += tx.amount
             total_spent_this_month = sum(spent_by_category.values())
@@ -262,13 +252,14 @@ class AdvancedAnalytics:
 
         if daily_spending:
             spending_values = list(daily_spending.values())
-            spending_std = np.std(spending_values) if len(spending_values) > 1 else 0
-            spending_mean = np.mean(spending_values) or 1
+            spending_std = float(np.std(spending_values)) if len(spending_values) > 1 else 0
+            spending_mean = float(np.mean(spending_values)) or 1
             consistency = max(0, 1 - (spending_std / spending_mean)) if spending_std > 0 else 1
             consistency_score = consistency * 20
             score += consistency_score
             weights["consistency"] = {"score": round(consistency_score), "target": 20, "status": "predictable" if consistency > 0.7 else "volatile"}
 
+        score = score * 100 / sum(part["target"] for part in weights.values())
         return {
             "overall_score": round(min(100, score)),
             "grade": self._grade_score(score),
@@ -298,6 +289,7 @@ class AdvancedAnalytics:
         txns = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "expense",
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.date >= datetime.now() - timedelta(days=365),
         ).all()
 
@@ -310,11 +302,11 @@ class AdvancedAnalytics:
         by_month = defaultdict(float)
 
         for tx in txns:
-            hour = tx.date.hour
             dow = tx.date.strftime("%A")
             month = tx.date.strftime("%B")
 
-            by_hour[str(hour)] += tx.amount
+            if tx.date.time().isoformat() not in ("12:00:00", "00:00:00"):
+                by_hour[str(tx.date.hour)] += tx.amount
             by_day[dow] += tx.amount
             by_month[month] += tx.amount
 
@@ -332,13 +324,14 @@ class AdvancedAnalytics:
         txns = self.db.query(models.Transaction).filter(
             models.Transaction.user_id == self.user_id,
             models.Transaction.type == "expense",
+            models.Transaction.date < datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1),
             models.Transaction.date >= datetime.now() - timedelta(days=90),
         ).all()
 
         # Current month vs previous month
         now = datetime.now()
         current_month = now.strftime("%Y-%m")
-        prev_month = (now - timedelta(days=30)).strftime("%Y-%m")
+        prev_month = month(now, -1).strftime("%Y-%m")
 
         current_by_cat = defaultdict(float)
         prev_by_cat = defaultdict(float)
@@ -373,43 +366,17 @@ class AdvancedAnalytics:
 
     def get_savings_forecast(self, months: int = 6) -> dict:
         """Forecast savings for next N months (6/12 months)."""
-        txns_income = self.db.query(models.Transaction).filter(
-            models.Transaction.user_id == self.user_id,
-            models.Transaction.type == "income",
-            models.Transaction.date >= datetime.now() - timedelta(days=180),
-        ).all()
-
-        txns_expense = self.db.query(models.Transaction).filter(
-            models.Transaction.user_id == self.user_id,
-            models.Transaction.type == "expense",
-            models.Transaction.date >= datetime.now() - timedelta(days=180),
-        ).all()
-
-        # Monthly aggregates
-        monthly_income = defaultdict(float)
-        monthly_expense = defaultdict(float)
-
-        for tx in txns_income:
-            month = tx.date.strftime("%Y-%m")
-            monthly_income[month] += tx.amount
-
-        for tx in txns_expense:
-            month = tx.date.strftime("%Y-%m")
-            monthly_expense[month] += tx.amount
-
-        if not monthly_income or not monthly_expense:
-            return {"forecast": [], "error": "Insufficient historical data"}
-
-        # Use simple average for forecast
-        avg_income = np.mean(list(monthly_income.values()))
-        avg_expense = np.mean(list(monthly_expense.values()))
+        history = monthly_cash(self.db, self.user_id)
+        if len(history) < 2 or not any(i for i,e in history):
+            return {"forecast": [], "error": "Need two observed months and recorded income"}
+        avg_income = major(sum(i for i,e in history) // len(history))
+        avg_expense = major(sum(e for i,e in history) // len(history))
         avg_savings = avg_income - avg_expense
-
         forecast = []
         now = datetime.now()
 
         for m in range(1, months + 1):
-            future_month = now + timedelta(days=30 * m)
+            future_month = month(now, m)
             month_key = future_month.strftime("%Y-%m")
 
             forecast.append({
@@ -424,7 +391,7 @@ class AdvancedAnalytics:
             "forecast": forecast,
             "avg_monthly_savings": round(avg_savings, 2),
             "total_12month_forecast": round(avg_savings * 12, 2),
-            "confidence": "medium",
+            "observed_months": len(history), "method": "historical mean",
         }
 
 
