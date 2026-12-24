@@ -2,7 +2,8 @@
 
 A full-stack personal finance product: React SPA (Vite + React Router +
 Framer Motion, custom design system, 6 switchable themes) over a FastAPI +
-SQLite backend with JWT auth (access + rotating refresh cookie).
+PostgreSQL backend with JWT auth (access + rotating refresh cookie).
+Local development defaults to SQLite. See [PostgreSQL deployment](RISK_CENTER.md#postgresql-deployment) before updating Render.
 
 ## Financial risk center
 

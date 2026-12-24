@@ -8,8 +8,7 @@ from .routers import risk
 from .workflows import tick
 import os, logging, threading
 from contextlib import asynccontextmanager
-from .database import Base, SessionLocal, engine
-from .models import User
+from .database import Base, engine
 from .routers import admin, ai, analytics, auth, auth2fa, budgets, categories, dashboard, family, goals, subscriptions, tier3, transactions, users
 from .graphql_schema import schema
 from .cache import init_redis
@@ -23,14 +22,9 @@ if config.REDIS_URL:
     init_redis(redis_url=config.REDIS_URL)
 set_sharding_config(num_shards=4)
 
-# Keep the live demo populated even after Render's free-tier disk resets.
+# Never replace an existing sample account on startup.
 if config.SEED_DEMO_ON_BOOT:
-    db = SessionLocal()
-    try:
-        if not db.query(User).filter(User.email == "demo@aurum.app").first():
-            run_seed()
-    finally:
-        db.close()
+    run_seed()
 
 @asynccontextmanager
 async def lifespan(app):
@@ -84,7 +78,8 @@ def health():
     from sqlalchemy import text
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
-    return {"ok": True, "service": "ishifi-api", "demoStorage": config.DEMO_STORAGE, "release": os.getenv("RENDER_GIT_COMMIT","local")[:8]}
+    return {"ok": True, "service": "ishifi-api", "demoStorage": config.DEMO_STORAGE,
+            "database": engine.dialect.name, "release": os.getenv("RENDER_GIT_COMMIT","local")[:8]}
 
 
 @app.exception_handler(Exception)

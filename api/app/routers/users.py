@@ -45,6 +45,8 @@ def patch_me(body: ProfilePatch, user: User = Depends(current_user), db: Session
 
 @router.post("/me/password")
 def change_password(body: PasswordChangeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.email == "demo@aurum.app":
+        raise HTTPException(403, "The shared demo password is fixed.")
     if not verify_password(body.current, user.password_hash):
         raise HTTPException(400, "Current password is wrong")
     user.password_hash = hash_password(body.next)
@@ -76,6 +78,8 @@ def stats(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @router.delete("/me")
 def delete_me(response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.email == "demo@aurum.app":
+        raise HTTPException(403, "The shared demo account cannot be deleted.")
     uid = user.id
     for model in (*owned_tables, TwoFactorAuth, UserSession, AuditLog, Transaction, Goal, Budget, Category, Subscription):
         db.query(model).filter(model.user_id == uid).delete()

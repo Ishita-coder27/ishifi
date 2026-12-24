@@ -60,9 +60,9 @@ def trends(months: int = Query(6, ge=1, le=24), user: User = Depends(current_use
 def daily(month: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
     ym, start, end = month_bounds(month or None)
     rows = db.execute(
-        select(func.substr(Transaction.date.cast(String), 1, 10), Transaction.type, func.sum(Transaction.amount))
+        select(func.date(Transaction.date).cast(String).label("ledger_day"), Transaction.type, func.sum(Transaction.amount))
         .where(Transaction.user_id == user.id, Transaction.date >= start, Transaction.date < min(end,datetime.now().replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)))
-        .group_by(func.substr(Transaction.date.cast(String), 1, 10), Transaction.type)
+        .group_by("ledger_day", Transaction.type)
     ).all()
     days: dict[str, dict] = {}
     for d, typ, total in rows:
@@ -76,10 +76,10 @@ def heatmap(weeks: int = Query(20, ge=4, le=53), user: User = Depends(current_us
     end = datetime.now()
     start = end - timedelta(weeks=weeks)
     rows = db.execute(
-        select(func.substr(Transaction.date.cast(String), 1, 10), func.sum(Transaction.amount))
+        select(func.date(Transaction.date).cast(String).label("ledger_day"), func.sum(Transaction.amount))
         .where(Transaction.user_id == user.id, Transaction.type == "expense",
                Transaction.date >= start, Transaction.date <= end)
-        .group_by(func.substr(Transaction.date.cast(String), 1, 10))
+        .group_by("ledger_day")
     ).all()
     return {"from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"),
             "days": [{"date": d, "total": round(t, 2)} for d, t in rows]}

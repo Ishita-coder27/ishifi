@@ -45,9 +45,9 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
     # last 14 days spark
     since = today_start - timedelta(days=13)
     spark_rows = dict(db.execute(
-        select(func.substr(Transaction.date.cast(String), 1, 10), func.sum(Transaction.amount))
+        select(func.date(Transaction.date).cast(String).label("ledger_day"), func.sum(Transaction.amount))
         .where(Transaction.user_id == uid, Transaction.type == "expense", Transaction.date >= since)
-        .group_by(func.substr(Transaction.date.cast(String), 1, 10))
+        .group_by("ledger_day")
     ).all())
     spark = [
         {"date": (since + timedelta(days=i)).strftime("%Y-%m-%d"),

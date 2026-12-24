@@ -14,7 +14,7 @@ from .auth2fa import check_factor
 from ..schemas import ForgotIn, LoginIn, ResetIn, SignupIn, VerifyIn, user_out
 from ..security import (
     clear_refresh_cookie, current_user, hash_password, rate_limit, read_refresh,
-    set_refresh_cookie, sign_access, verify_password,
+    set_refresh_cookie, sign_access, verify_password, valid_session,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -29,6 +29,8 @@ def session_payload(response: Response, user: User, remember: bool = True) -> di
 @router.post("/signup", status_code=201, dependencies=[limited])
 def signup(body: SignupIn, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
+    if email == "demo@aurum.app":
+        raise HTTPException(409, "This email is reserved for the sample account")
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "An account with this email already exists")
     user = User(
@@ -64,7 +66,7 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
 def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
     payload = read_refresh(request)
     user = db.get(User, int(payload["sub"]))
-    if not user or user.token_version != payload.get("tv"):
+    if not valid_session(user, payload):
         raise HTTPException(401, "Session revoked")
     return session_payload(response, user)
 
@@ -102,7 +104,7 @@ def resend_verification(user: User = Depends(current_user), db: Session = Depend
 def forgot(body: ForgotIn, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     dev_link = None
-    if user:
+    if user and user.email != "demo@aurum.app":
         user.reset_token = secrets.token_hex(24)
         user.reset_expires = datetime.now(timezone.utc) + timedelta(hours=1)
         db.commit()

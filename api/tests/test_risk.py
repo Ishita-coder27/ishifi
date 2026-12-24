@@ -1,4 +1,6 @@
 import os
+import subprocess
+import secrets
 import sys
 import tempfile
 import unittest
@@ -6,12 +8,22 @@ from datetime import date
 from pathlib import Path
 
 temp = tempfile.TemporaryDirectory()
+test_url = os.getenv("TEST_POSTGRES_URL")
+if test_url:
+    from urllib.parse import urlsplit
+    parsed = urlsplit(test_url)
+    if (parsed.scheme != "postgresql" or parsed.hostname != "127.0.0.1"
+            or parsed.path != "/ishifi_test" or parsed.query):
+        raise RuntimeError("Only use a fresh loopback ishifi_test database")
 os.environ.update(
-    DATABASE_URL="sqlite:///" + (Path(temp.name) / "test.db").as_posix(),
+    DATABASE_URL=test_url or "sqlite:///" + (Path(temp.name) / "test.db").as_posix(),
     SEED_DEMO_ON_BOOT="0",
     ENABLE_WORKFLOWS="0",
     ENV="development",
     REDIS_URL="",
+    JWT_ACCESS_SECRET=secrets.token_urlsafe(48),
+    JWT_REFRESH_SECRET=secrets.token_urlsafe(48),
+    PYTHON_DOTENV_DISABLED="1",
 )
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pyotp
@@ -70,6 +82,59 @@ class TestRisk(unittest.TestCase):
         self.assertEqual(self.c.get("/api/risk/alerts").json(), [])
         self.assertEqual(self.c.get("/api/risk").status_code, 200)
 
+    def test_storage_and_demo(self):
+        from app.seed_demo import run_seed
+
+        health = self.c.get("/api/health").json()
+        self.assertEqual(health["database"], "postgresql" if test_url else "sqlite")
+        run_seed()
+        self.auth(self.post("auth/login", {"email": "demo@aurum.app", "password": "demo1234"}))
+        self.post("transactions", dict(type="expense", date=day, category="food",
+                                       amount=18.20, note="preserved demo purchase"))
+        run_seed()
+        entries = self.c.get("/api/transactions", params={"search": "preserved demo purchase"})
+        self.assertEqual(entries.json()["total"], 1)
+        self.assertEqual(self.c.delete("/api/users/me").status_code, 403)
+        self.assertEqual(self.c.get("/api/dashboard").status_code, 200)
+        self.assertEqual(self.c.get("/api/risk").status_code, 200)
+
+    def test_fresh_api_process(self):
+        import json
+
+        entry = dict(type="expense", date=day, category="food", amount=123.45)
+        headers = {"Idempotency-Key": "restart-test"}
+        self.post("transactions", entry, headers=headers)
+        self.assertEqual(self.c.put("/api/risk/plan", json=p).status_code, 200)
+        self.post("risk/flows", {"trigger": "daily", "tasks": ["refunds"], "name": "Check"})
+        tick()
+        engine.dispose()
+        saved = self.snapshot()["plan"]
+        self.assertEqual(saved["opening"], str(p["opening"]))
+        # Share only the database and signing keys with a fresh application.
+        subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).with_name("restart_probe.py"))],
+            input=json.dumps(dict(creds=self.creds, entry=entry, headers=headers,
+                                  auth=self.c.headers["Authorization"], plan=saved)),
+            text=True, timeout=120, check=True,
+        )
+        self.assertEqual(self.post("auth/refresh")["user"]["email"], self.creds["email"])
+        self.assertEqual(self.c.delete("/api/users/me").status_code, 200)
+        self.assertEqual(self.c.get("/api/users/me").status_code, 401)
+
+    def test_account_replacement(self):
+        from app.database import SessionLocal
+        from app.models import User
+        from app.security import hash_password
+        from sqlalchemy import select
+
+        # Simulate a replacement database reusing the same ID and version.
+        with SessionLocal() as db:
+            user = db.scalar(select(User).where(User.email == self.creds["email"]))
+            user.password_hash = hash_password("newTest1234")
+            db.commit()
+        self.assertEqual(self.c.get("/api/users/me").status_code, 401)
+        self.assertEqual(self.c.post("/api/auth/refresh").status_code, 401)
+
     def test_finance(self):
         tx = [
             dict(type=t, date=day + "T12:00:00", category="other", amount=a)
@@ -92,6 +157,7 @@ class TestRisk(unittest.TestCase):
         )
         self.assertEqual(self.c.get("/api/dashboard").json()["monthSpent"], 60000)
         self.assertEqual(self.c.get("/api/analytics/daily").json()["days"][0]["income"], 75000)
+        self.assertEqual(self.c.get("/api/analytics/heatmap").status_code, 200)
         self.assertEqual(self.c.get("/api/ai/full-analysis").status_code, 200)
 
     def test_mfa(self):

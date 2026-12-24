@@ -2,17 +2,14 @@
 
 Login: demo@aurum.app / demo1234
 
-Callable directly (python -m app.seed_demo) or imported and invoked on
-API startup — Render's free tier disk is ephemeral, so re-seeding on
-boot keeps the live portfolio demo populated after every cold start.
+Callable directly or on startup. Never replace a previously saved account.
 """
 
 import json
-import random
+from random import Random
 from datetime import datetime, timedelta
 
-from .risk_models import owned_tables
-from .models import AuditLog, TwoFactorAuth, UserSession
+from . import risk_models  # register all tables for the standalone CLI
 from .database import Base, SessionLocal, engine
 from .defaults import DEFAULT_CATEGORIES
 from .models import Budget, Category, Goal, Subscription, Transaction, User
@@ -22,18 +19,14 @@ EMAIL = "demo@aurum.app"
 
 
 def run_seed():
-    random.seed(42)
+    random = Random(42)
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
 
     existing = db.query(User).filter(User.email == EMAIL).first()
     if existing:
-        uid = existing.id
-        for model in (*owned_tables, AuditLog, TwoFactorAuth, UserSession, Transaction, Goal, Budget, Category, Subscription):
-            db.query(model).filter(model.user_id == uid).delete()
-        db.delete(existing)
-        db.commit()
-        print("[seed] removed previous demo user")
+        db.close()
+        return
 
     user = User(
         name="Ishita Singh",

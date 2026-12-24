@@ -135,6 +135,7 @@ export default function AppShell() {
 
         <main className="page">
           {health?.demoStorage && <div role="status" style={{background:"var(--warn-soft)",padding:12,borderRadius:14,marginBottom:16,fontSize:13}}>Portfolio demo · Records can reset on restart. Use sample data only.</div>}
+          {!health?.demoStorage && user?.email === "demo@aurum.app" && <div role="status" style={{background:"var(--warn-soft)",padding:12,borderRadius:14,marginBottom:16,fontSize:13}}>Shared demo · Other visitors can see your changes. Use sample data only.</div>}
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}

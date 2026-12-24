@@ -1,3 +1,4 @@
+import hmac
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
@@ -27,11 +28,23 @@ def verify_password(raw: str, hashed: str) -> bool:
 
 
 # ── tokens ──────────────────────────────────────────────────────────────
+def account_stamp(user: User) -> str:
+    # Numeric IDs and token versions can repeat after switching databases.
+    # The per-account salted password hash remains stable across restarts.
+    return hmac.digest(config.ACCESS_SECRET.encode(), user.password_hash.encode(), "sha256").hex()
+
+
+def valid_session(user: User | None, payload: dict) -> bool:
+    return (user is not None and payload.get("tv") == user.token_version
+            and hmac.compare_digest(payload.get("account", ""), account_stamp(user)))
+
+
 def sign_access(user: User) -> str:
     return jwt.encode(
         {
             "sub": str(user.id),
             "email": user.email, "tv": user.token_version,
+            "account": account_stamp(user),
             "exp": datetime.now(timezone.utc) + timedelta(minutes=config.ACCESS_TTL_MIN),
         },
         config.ACCESS_SECRET,
@@ -44,6 +57,7 @@ def sign_refresh(user: User) -> str:
         {
             "sub": str(user.id),
             "tv": user.token_version,
+            "account": account_stamp(user),
             "exp": datetime.now(timezone.utc) + timedelta(days=config.REFRESH_TTL_DAYS),
         },
         config.REFRESH_SECRET,
@@ -90,7 +104,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired")
     user = db.get(User, int(payload["sub"]))
-    if not user or payload.get("tv") != user.token_version:
+    if not valid_session(user, payload):
         raise HTTPException(401, "Account no longer exists")
     return user
 
