@@ -10,7 +10,11 @@ function Upload({ run, data, busy }) {
   const [file, setFile] = useState(null);
   const [version, setVersion] = useState(0);
   const bank = kind === "statement";
+  const [reading, setReading] = useState(false);
+  const [message, setMessage] = useState("");
+  const image = !bank && file && /\.(jpg|jpeg|png)$/i.test(file.name);
   function clear() {
+    setMessage("");
     setFile(null);
     setVersion((v) => v + 1);
     setText("");
@@ -18,6 +22,30 @@ function Upload({ run, data, busy }) {
     setClose("");
   }
   async function submit() {
+    if (image) {
+      setReading(true);
+      let worker;
+      try {
+        if (file.size > 4000000) throw new Error("Image too large");
+        const { createWorker } = await import("tesseract.js");
+        const dir = location.origin + "/assets/ocr";
+        worker = await createWorker("eng", 1, {
+          workerPath: dir + "/worker.min.js",
+          corePath: dir + "/tesseract-core-lstm.wasm.js",
+          langPath: dir, workerBlobURL: false,
+        });
+        const result = await worker.recognize(file);
+        clear();
+        setText(result.data.text.trim());
+        setMessage("Review the extracted text, then select Read receipt to save it.");
+      } catch {
+        setMessage("Could not read this image. Use a clear image under 4 MB or paste the text.");
+      } finally {
+        setReading(false);
+        if (worker) await worker.terminate();
+      }
+      return;
+    }
     const body = new FormData();
     body.set("kind", kind);
     body.set("account", account);
@@ -45,6 +73,7 @@ function Upload({ run, data, busy }) {
         {["statement", "receipt"].map((t) => (
           <Btn
             primary={kind === t}
+            disabled={reading || busy}
             key={t}
             onClick={() => {
               setKind(t);
@@ -58,20 +87,22 @@ function Upload({ run, data, busy }) {
       <p>
         {bank
           ? "CSV or text PDF · YYYY-MM-DD, description, signed amount. Use negative debits. Include a stable reference where possible."
-          : "Text, PDF, PNG or JPEG. Images require the Tesseract OCR engine on the server."}
+          : "Text, PDF, PNG or JPEG. Images are read on this device. Check the text before saving."}
       </p>
       <input
         key={version}
         aria-label="Upload file"
+        disabled={reading || busy}
         type="file"
         accept={bank ? ".csv,.pdf,.txt" : ".png,.jpg,.jpeg,.txt,.pdf"}
         onChange={(e) => setFile(e.target.files[0])}
       />
+      {message && <p role="status">{message}</p>}
       <textarea
         aria-label="Paste records"
         className="input"
         rows={4}
-        disabled={!!file}
+        disabled={!!file || busy}
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={bank ? "Date,Description,Amount,Reference" : "Paste merchant, date, tax and total"}
@@ -85,6 +116,7 @@ function Upload({ run, data, busy }) {
       )}
       <div className="r-row r-spread">
         <Btn
+          disabled={reading || busy}
           onClick={() => {
             clear();
             setText(
@@ -104,8 +136,8 @@ function Upload({ run, data, busy }) {
         >
           Fill example
         </Btn>
-        <Btn primary disabled={busy || (!file && !text.trim())} onClick={submit}>
-          {bank ? "Stage statement" : "Read receipt"}
+        <Btn primary disabled={reading || busy || (!file && !text.trim())} onClick={submit}>
+          {reading ? "Reading…" : image ? "Extract text" : bank ? "Stage statement" : "Read receipt"}
         </Btn>
       </div>
       <p>Staging saves evidence. Only an approved new posting adds a ledger entry. No money moves.</p>

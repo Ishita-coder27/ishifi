@@ -23,6 +23,7 @@ config.json
 
 # build output
 client/dist/
+client/public/assets/ocr/
 client/build/
 
 # logs

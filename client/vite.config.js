@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import "./prepare-ocr.mjs";
 import { defineConfig } from "vite";
 
 export default defineConfig({
