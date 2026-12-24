@@ -30,8 +30,6 @@ DEMO_STORAGE = DATABASE_URL.startswith("sqlite") and not IS_DEV
 SEED_DEMO_ON_BOOT = os.getenv("SEED_DEMO_ON_BOOT", "1" if PORTFOLIO else "0") == "1"
 
 if not IS_DEV:
-    if not all(os.getenv(k) for k in ("JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET")):
-        raise RuntimeError("Production requires persistent session secrets")
     if not DATABASE_URL.startswith("postgresql+psycopg://"):
         raise RuntimeError("Production requires a persistent PostgreSQL DATABASE_URL")
 

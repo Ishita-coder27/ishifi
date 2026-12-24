@@ -15,6 +15,9 @@ from .cache import init_redis
 from .sharding import set_sharding_config
 from .seed_demo import run_seed
 
+if not config.IS_DEV and not all(os.getenv(k) for k in ("JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET")):
+    raise RuntimeError("Production web servers require persistent session secrets")
+
 Base.metadata.create_all(bind=engine)
 
 # Initialize Tier 6 features

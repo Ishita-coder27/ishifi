@@ -221,9 +221,9 @@ class TestRisk(unittest.TestCase):
         f = self.post(
             "risk/flows", {"trigger": "daily", "tasks": self.snapshot()["tasks"], "name": "Check"}
         )
-        tick()
-        tick()
-        self.assertEqual(len(self.snapshot()["runs"]), 1)
+        self.assertEqual(tick(runner="independent")[1], 0)
+        self.assertEqual(tick(), (0, 0))
+        self.assertEqual([r["runner"] for r in self.snapshot()["runs"]], ["independent"])
         self.post("risk/flows/" + str(f["id"]) + "/run")
         self.assertEqual(len(self.snapshot()["runs"]), 2)
         self.assertTrue(all(r["state"] == "Pass" for r in self.post("risk/drill")))

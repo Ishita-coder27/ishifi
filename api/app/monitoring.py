@@ -212,7 +212,7 @@ def controls(db, user):
         * (1 if txs[l.transaction_id].type == "income" else -1)
     ]
     latest = statements[0] if statements else None
-    factor = db.scalar(select(TwoFactorAuth).where(TwoFactorAuth.user_id == uid))
+    factor_enabled = db.scalar(select(TwoFactorAuth.enabled).where(TwoFactorAuth.user_id == uid))
 
     def control(name, passed, note):
         return {
@@ -255,7 +255,7 @@ def controls(db, user):
         ),
         control(
             "Two-factor authentication",
-            bool(factor and factor.enabled),
+            bool(factor_enabled),
             "Verified enrollment for your account",
         ),
         control(

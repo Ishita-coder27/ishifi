@@ -1,0 +1,29 @@
+name: Daily encrypted backup
+on:
+  schedule:
+    - cron: "43 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ishifi-backups
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Ishita-coder27/ishifi'
+    environment: ishifi-backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install 'psycopg[binary]==3.3.11' certifi
+          docker pull postgres:18
+      - name: Restore, compare, encrypt and store
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          ARCHIVE_DATABASE_URL: ${{ secrets.ARCHIVE_DATABASE_URL }}
+        run: .venv/bin/python ops/backup.py

@@ -116,12 +116,12 @@ def interpret(text):
     return {"trigger": trigger, "tasks": tasks}
 
 
-def run_flow(db, flow, slot):
+def run_flow(db, flow, slot, *, runner="manual"):
     uid = flow.user_id
     token = key(flow.id, slot)
     if db.scalar(select(Run.id).where(Run.user_id == uid, Run.key == token)):
         return
-    user = db.get(User, uid)
+    user = db.execute(select(User.id, User.currency).where(User.id == uid)).one()
     sections = []
     symbol = user.currency
 
@@ -185,28 +185,32 @@ def run_flow(db, flow, slot):
         "title": flow.name,
         "sections": sections,
         "trigger": flow.trigger,
+        "runner": runner,
         "tasks": flow.tasks,
         "version": 1,
     }
     db.add(Run(user_id=uid, key=token, flow_id=flow.id, result=report))
     audit(db, uid, "Workflow completed", flow=flow.id, trigger=flow.trigger)
     db.flush()
+    return True
 
 
-def tick(now=None):
+def tick(now=None, *, runner="web"):
     now = now or datetime.now(timezone.utc)
     day = now.date()
+    completed = failures = 0
     with SessionLocal() as db:
         ids = db.scalars(
             select(Flow.id).where(Flow.enabled.is_(True), Flow.trigger != "manual")
         ).all()
         for ident in ids:
+            f = None
+            slot = None
             try:
                 f = db.get(Flow, ident)
                 if not f or not f.enabled:
                     continue
                 trigger = f.trigger
-                slot = None
                 if trigger in ("daily", calendar.day_name[day.weekday()].lower()) or (
                     trigger == "month-end"
                     and day.day == calendar.monthrange(day.year, day.month)[1]
@@ -254,21 +258,35 @@ def tick(now=None):
                     ):
                         slot = day.isoformat()
                     if trigger == "refund-due" and any(
-                        c["status"] == "Overdue" for c in refunds(db, db.get(User, f.user_id))
+                        c["status"] == "Overdue" for c in refunds(db, db.execute(
+                            select(User.id, User.currency).where(User.id == f.user_id)
+                        ).one())
                     ):
                         slot = day.isoformat()
                 if slot:
-                    run_flow(db, f, slot)
+                    inserted = run_flow(db, f, slot, runner=runner)
                     db.commit()
+                    completed += int(bool(inserted))
             except IntegrityError:
-                db.rollback()  # another worker committed the same slot
-            except Exception:
                 db.rollback()
-                logging.warning("Workflow %s needs retry", ident)
+                # Only an already committed slot is a successful concurrent run.
+                if not slot or not db.scalar(select(Run.id).where(Run.key == key(ident, slot))):
+                    failures += 1
+            except Exception as exc:
+                db.rollback()
+                failures += 1
+                logging.warning("Workflow needs retry (%s)", type(exc).__name__)
                 if f:
                     audit(db, f.user_id, "Workflow failed · retry scheduled", flow=ident)
                     db.commit()
+    return completed, failures
 
 
 if __name__ == "__main__":
-    tick()
+    try:
+        completed, failures = tick(runner="independent")
+    except Exception as exc:
+        raise SystemExit(f"Scheduler unavailable ({type(exc).__name__})") from None
+    print(f"Scheduled reports created: {completed}. Failed checks: {failures}.")
+    if failures:
+        raise SystemExit(1)

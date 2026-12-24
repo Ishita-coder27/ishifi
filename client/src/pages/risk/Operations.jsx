@@ -121,7 +121,7 @@ function WorkflowBuilder({ data, run, busy }) {
         </Panel>
         <Panel
           title="Your workflows"
-          sub="Checks run on the server every 30 seconds while it is online. Calendar schedules use UTC. Refresh to see new reports."
+          sub="An hourly check runs even when the web server sleeps. The server also checks every 30 seconds while awake. Schedules use UTC and can be delayed. Refresh to see new reports."
         >
           {!data.flows.length && (
             <p>No workflows yet. Save a routine to schedule it or run it manually.</p>
@@ -171,6 +171,7 @@ function WorkflowBuilder({ data, run, busy }) {
           <details key={r.id} open={i === 0}>
             <summary>
               {r.title} · {r.at.slice(0, 16).replace("T", " ")} UTC
+              {r.runner && " · " + ({ independent: "Hourly scheduler", web: "Web scheduler", manual: "Manual" }[r.runner] || r.runner)}
             </summary>
             {r.sections.map((section, k) => (
               <div key={k} className="r-entry">
