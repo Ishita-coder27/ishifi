@@ -60,6 +60,12 @@ CI runs the same test suite against SQLite and a fresh PostgreSQL service. To re
 
 ## Backups and operations
 
+The primary clock is the Neon schedule `ishifi-hourly` in the separate Ohio backup project. It invokes `ishifitimer` at minute 15 UTC. The function checks the platform delivery with the Neon SDK, then sends a signed POST to the Render API. This can wake a sleeping instance. The app rejects missing signatures and timestamps older than five minutes. Job results use the same deduplication keys as the 30-second in-process worker and GitHub. A Render outage can delay reports until the next successful run.
+
+The first successful timer call each UTC day saves a compressed SQL copy in `public.timer_archives`. It covers application tables, their data, indexes and primary-key sequences. It does not export database roles, credentials, custom views or provider configuration. The export uses a read-only repeatable-read snapshot. Only the encrypted CMS payload goes back to Neon. The vault checks the SHA-256 digest and rotates 14 day slots. Each file must fit in 4,000,000 bytes. Missing backups are retried on later hourly runs. Use the private recovery kit's `-TimerArchive` option and restore with psql into an empty isolated database. A timer backup is distinct from a GitHub pg_dump.
+
+The existing GitHub schedules are secondary. They can run independently of Render, but automatic delivery has been unreliable. Verify actual timestamps in the vault and Neon trigger logs instead of relying on an enabled status. Both paths use the same public encryption certificate. Keep api/app/recipient.pem and ops/recipient.pem synchronized when rotating keys.
+
 [Daily encrypted backup](https://github.com/Ishita-coder27/ishifi/actions/workflows/backup.yml) runs at 13:27 UTC. It exports the public schema from one read-only transaction snapshot, restores the dump in a network-isolated PostgreSQL 18 container and compares every table's row count. It encrypts the dump to the public certificate in ops/recipient.pem and checks the stored digest in the separate ishifi-backups project. No plaintext dump is published. Credentials, role grants and other infrastructure settings must be managed separately.
 
 The vault rotates 14 UTC day slots. A successful same-day rerun replaces that day's entry. A failed job leaves the previous entry intact. Missed slots can retain older data. The per-archive cap is 25 MiB. Monitor Neon storage, compute and network usage. Both projects share a Neon account, so maintain a separate offline copy for account-level recovery.
