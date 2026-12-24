@@ -46,7 +46,7 @@ The benchmark intentionally constructs 700 exact matches, 200 merchant aliases w
 ## Deployment notes
 
 - Production verification and password recovery still need an email adapter. Private API results are not served from the offline cache. Hard refresh existing installations to update the service worker.
-- The in-process scheduler checks enabled workflows every 30 seconds while running. Calendar schedules use UTC and trigger once on the selected day. Salary and import triggers process the latest new event. Budget, refund and anomaly checks suppress repeat reports within a day. Paused workflows can still be run manually. If hosting sleeps, calendar runs can be missed. For an always-on job, disable the embedded scheduler with `ENABLE_WORKFLOWS=0` and invoke `python -m app.workflows` periodically from `api` against the initialized database.
+- Render checks enabled workflows every 30 seconds when awake. [Hourly financial workflows](https://github.com/Ishita-coder27/ishifi/actions/workflows/schedule.yml) runs independently at minute 17 UTC using the same Python code and a restricted direct Neon connection. Calendar schedules use UTC. Salary and statement checks process the latest event. Database uniqueness prevents duplicate reports for a given slot. A paused workflow can still run manually. A missed day is not backfilled.
 - Treat the public demo as a sandbox. Before onboarding real customers, test the target database and backups, protect the authenticator secret with managed key storage, define retention for uploaded evidence, and complete the hosting and privacy review. The audit events are application records, not an immutable external audit service.
 
 ## PostgreSQL deployment
@@ -58,4 +58,12 @@ The benchmark intentionally constructs 700 exact matches, 200 merchant aliases w
 
 CI runs the same test suite against SQLite and a fresh PostgreSQL service. To reproduce the PostgreSQL run, set `TEST_POSTGRES_URL` to a disposable `postgresql://` database named `ishifi_test` on `127.0.0.1` and run `python -m unittest discover -s api/tests -v`. The tests write synthetic data. Use a fresh database for each run. The restart test launches another API process with the same database and signing keys. It does not restart Render.
 
-Monitor provider storage and compute limits. A sleeping Render worker only evaluates schedules when awake. Persistence across restarts does not replace backups.
+## Backups and operations
+
+[Daily encrypted backup](https://github.com/Ishita-coder27/ishifi/actions/workflows/backup.yml) runs at 01:43 UTC. It exports the public schema from one read-only transaction snapshot, restores the dump in a network-isolated PostgreSQL 18 container and compares every table's row count. It encrypts the dump to the public certificate in ops/recipient.pem and checks the stored digest in the separate ishifi-backups project. No plaintext dump is published. Credentials, role grants and other infrastructure settings must be managed separately.
+
+The vault rotates 14 UTC day slots. A successful same-day rerun replaces that day's entry. A failed job leaves the previous entry intact. Missed slots can retain older data. The per-archive cap is 25 MiB. Monitor Neon storage, compute and network usage. Both projects share a Neon account, so maintain a separate offline copy for account-level recovery.
+
+Use the private recovery kit on the original Windows profile to inspect or decrypt a selected archive. Keep a password-protected offline copy of the private key. Restore to an isolated database first, verify balances and reapply permissions before switching production. Never put private keys, credentials or dumps in this repository.
+
+Both jobs can be started from the Actions tab on main. The main-only environments are ishifi-worker (WORKER_DATABASE_URL) and ishifi-backup (BACKUP_DATABASE_URL and ARCHIVE_DATABASE_URL). Review failures in Actions. GitHub may delay scheduled jobs and can disable public repository schedules after 60 days of inactivity. Check the last successful runs regularly and re-enable schedules if necessary.
