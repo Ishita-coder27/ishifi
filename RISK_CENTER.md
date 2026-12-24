@@ -46,7 +46,7 @@ The benchmark intentionally constructs 700 exact matches, 200 merchant aliases w
 ## Deployment notes
 
 - Production verification and password recovery still need an email adapter. Private API results are not served from the offline cache. Hard refresh existing installations to update the service worker.
-- Render checks enabled workflows every 30 seconds when awake. [Hourly financial workflows](https://github.com/Ishita-coder27/ishifi/actions/workflows/schedule.yml) runs independently at minute 17 UTC using the same Python code and a restricted direct Neon connection. Calendar schedules use UTC. Salary and statement checks process the latest event. Database uniqueness prevents duplicate reports for a given slot. A paused workflow can still run manually. A missed day is not backfilled.
+- Render checks enabled workflows every 30 seconds when awake. [Hourly financial workflows](https://github.com/Ishita-coder27/ishifi/actions/workflows/schedule.yml) runs independently at minute 25 UTC using the same Python code and a restricted direct Neon connection. Calendar schedules use UTC. Salary and statement checks process the latest event. Database uniqueness prevents duplicate reports for a given slot. A paused workflow can still run manually. A missed day is not backfilled.
 - Treat the public demo as a sandbox. Before onboarding real customers, test the target database and backups, protect the authenticator secret with managed key storage, define retention for uploaded evidence, and complete the hosting and privacy review. The audit events are application records, not an immutable external audit service.
 
 ## PostgreSQL deployment
@@ -60,7 +60,7 @@ CI runs the same test suite against SQLite and a fresh PostgreSQL service. To re
 
 ## Backups and operations
 
-[Daily encrypted backup](https://github.com/Ishita-coder27/ishifi/actions/workflows/backup.yml) runs at 01:43 UTC. It exports the public schema from one read-only transaction snapshot, restores the dump in a network-isolated PostgreSQL 18 container and compares every table's row count. It encrypts the dump to the public certificate in ops/recipient.pem and checks the stored digest in the separate ishifi-backups project. No plaintext dump is published. Credentials, role grants and other infrastructure settings must be managed separately.
+[Daily encrypted backup](https://github.com/Ishita-coder27/ishifi/actions/workflows/backup.yml) runs at 13:27 UTC. It exports the public schema from one read-only transaction snapshot, restores the dump in a network-isolated PostgreSQL 18 container and compares every table's row count. It encrypts the dump to the public certificate in ops/recipient.pem and checks the stored digest in the separate ishifi-backups project. No plaintext dump is published. Credentials, role grants and other infrastructure settings must be managed separately.
 
 The vault rotates 14 UTC day slots. A successful same-day rerun replaces that day's entry. A failed job leaves the previous entry intact. Missed slots can retain older data. The per-archive cap is 25 MiB. Monitor Neon storage, compute and network usage. Both projects share a Neon account, so maintain a separate offline copy for account-level recovery.
 

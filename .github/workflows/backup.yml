@@ -1,7 +1,7 @@
 name: Daily encrypted backup
 on:
   schedule:
-    - cron: "43 1 * * *"
+    - cron: "27 13 * * *"
   workflow_dispatch:
 permissions:
   contents: read
