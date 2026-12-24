@@ -171,7 +171,7 @@ function WorkflowBuilder({ data, run, busy }) {
           <details key={r.id} open={i === 0}>
             <summary>
               {r.title} · {r.at.slice(0, 16).replace("T", " ")} UTC
-              {r.runner && " · " + ({ independent: "Hourly scheduler", web: "Web scheduler", manual: "Manual" }[r.runner] || r.runner)}
+              {r.runner && " · " + ({ independent: "GitHub scheduler", timer: "Neon scheduler", web: "Web scheduler", manual: "Manual" }[r.runner] || r.runner)}
             </summary>
             {r.sections.map((section, k) => (
               <div key={k} className="r-entry">

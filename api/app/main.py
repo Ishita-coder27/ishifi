@@ -6,6 +6,7 @@ from strawberry.fastapi import GraphQLRouter
 from . import config
 from .routers import risk
 from .workflows import tick
+from .timer import router as timer_router
 import os, logging, threading
 from contextlib import asynccontextmanager
 from .database import Base, engine
@@ -50,6 +51,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, title="IshiFi API", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
+app.include_router(timer_router)
 
 app.add_middleware(
     CORSMiddleware,
