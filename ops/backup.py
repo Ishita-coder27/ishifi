@@ -65,7 +65,10 @@ def rehearse(archive, counts):
                 time.sleep(1)
         else:
             raise TimeoutError()
-        run("docker", "exec", "-i", SANDBOX, "pg_restore", "--exit-on-error", "--no-owner",
+        # The export can include CREATE SCHEMA public. Clean only the isolated
+        # one-use database created above, which has no network access.
+        run("docker", "exec", "-i", SANDBOX, "pg_restore", "--clean", "--if-exists",
+            "--exit-on-error", "--no-owner",
             "--no-acl", "-U", "postgres", "-d", "postgres", data=archive)
         rows = run("docker", "exec", "-i", SANDBOX, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
                    "-U", "postgres", data=(";\n".join(counts)+";\n").encode())
@@ -106,4 +109,10 @@ if __name__ == "__main__":
         save(payload, len(counts))
         print(f"Restored and checked {len(counts)} tables. Encrypted backup stored and verified.")
     except Exception as exc:
+        if isinstance(exc, subprocess.CalledProcessError):
+            for label in ("already exists", "permission denied", "does not exist",
+                          "could not connect", "unsupported version", "invalid input",
+                          "No such container", "could not execute query", "unrecognized"):
+                if label.encode() in (exc.stderr or b""):
+                    print(f"Diagnostic: {label}")
         raise SystemExit(f"Backup failed during {stage} ({type(exc).__name__})") from None
